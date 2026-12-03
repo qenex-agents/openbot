@@ -23,6 +23,10 @@ const TOKEN_ALIASES: Readonly<Record<string, QenexSeatId>> = {
   coder: "coder",
   cpo: "coder",
   cto: "coder",
+  // Corporate roles resolve to the seat that owns the mailbox: COO is the
+  // financial seat (agent-cfo-coo), CEO is the Chief of Staff.
+  coo: "cfo",
+  ceo: "cos",
   vpeng: "vpeng",
   // 2026-12-03: the infra/ops bot is presented as "Operational" in the roster
   // and its seat is vpeng (registry: aliases seat:vpeng, bot:Operational).
@@ -30,7 +34,6 @@ const TOKEN_ALIASES: Readonly<Record<string, QenexSeatId>> = {
   // desktop button at all.
   ops: "vpeng",
   operational: "vpeng",
-  operations: "vpeng",
   strategist: "strategist",
 };
 
@@ -45,8 +48,8 @@ const PHRASE_ALIASES: ReadonlyArray<readonly [RegExp, QenexSeatId]> = [
   [/\bchief\s+technology\s+and\s+product\s+officer\b/, "coder"],
   [/\bvp[\s-]+eng\b/, "vpeng"],
   [/\b(?:vp|vice\s+president)\s+(?:of\s+)?engineering\b/, "vpeng"],
-  [/\bchief\s+operating\s+officer\b/, "vpeng"],
-  [/\bhead\s+of\s+operations\b/, "vpeng"],
+  [/\bchief\s+operating\s+officer\b/, "cfo"],
+  [/\bhead\s+of\s+operations\b/, "cfo"],
 ];
 
 function text(value: unknown): string {

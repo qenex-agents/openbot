@@ -6,7 +6,7 @@ describe("seatIdForAgent", () => {
     // Roster name is "Operational"; registry says seat:vpeng for this bot.
     expect(seatIdForAgent({ name: "Operational" })).toBe("vpeng");
     expect(seatIdForAgent({ id: "agent-operational" })).toBe("vpeng");
-    expect(seatIdForAgent({ name: "Operations" })).toBe("vpeng");
+    expect(seatIdForAgent({ name: "Ops" })).toBe("vpeng");
   });
 
   it("tolerates a hyphenated VP-Eng title", () => {
@@ -16,8 +16,10 @@ describe("seatIdForAgent", () => {
 
   it("keeps the other seats where they were", () => {
     expect(seatIdForAgent({ name: "Financial", title: "QENEX CFO/COO" })).toBe("cfo");
-    expect(seatIdForAgent({ id: "agent-cfo-coo" })).toBe("cfo");
+    expect(seatIdForAgent({ name: "COO" })).toBe("cfo");
+    expect(seatIdForAgent({ name: "CEO" })).toBe("cos");
     expect(seatIdForAgent({ name: "Chief", title: "QENEX Chief of Staff" })).toBe("cos");
+    expect(seatIdForAgent({ id: "agent-cfo-coo" })).toBe("cfo");
     expect(seatIdForAgent({ name: "Coder", title: "QENEX CPO/CTO" })).toBe("coder");
     expect(seatIdForAgent({ name: "Growth", title: "QENEX CRO / Growth" })).toBe("growth");
     expect(seatIdForAgent({ name: "Legal", title: "QENEX General Counsel" })).toBe("legal");
