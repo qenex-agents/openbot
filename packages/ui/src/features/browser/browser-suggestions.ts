@@ -1,4 +1,5 @@
 import type { BrowserTab } from "@openbot/contracts/ipc";
+import { type QenexSeatLink, qenexSeatFromAddress, qenexSeatMatches, qenexSeatUrl } from "./qenex-seat-links";
 
 export interface BrowserHistoryEntry {
   url: string;
@@ -40,6 +41,8 @@ export function browserDisplayUrl(url: string): string {
 }
 
 export function browserAddressUrl(value: string): string {
+  const seat = qenexSeatFromAddress(value);
+  if (seat) return qenexSeatUrl(seat.seat, seat.host);
   const hasProtocol = /^https?:\/\//i.test(value);
   const candidate = hasProtocol ? value : `https://${value}`;
   try {
@@ -67,6 +70,17 @@ export function browserCompletion(
     if (!best || entry.visits > best.visits) best = entry;
   }
   return best;
+}
+
+function seatRow(link: QenexSeatLink): BrowserSuggestion {
+  return {
+    id: `qenex:${link.id}`,
+    kind: "url",
+    text: link.address,
+    title: `${link.label} desktop`,
+    detail: "QENEX seat",
+    url: link.url,
+  };
 }
 
 function searchRow(query: string): BrowserSuggestion {
@@ -134,20 +148,25 @@ export function browserSuggestions(input: {
   const completedTab = completion
     ? input.tabs.find((tab) => tab.url === completion.url && tab.id !== input.activeTabId)
     : undefined;
-  const address = browserAddressUrl(query);
-  if (completedTab) add(tabRow(completedTab));
-  else if (completion) add(historyRow(completion));
-  else if (address !== browserSearchUrl(query)) {
-    add({
-      id: `url:${address}`,
-      kind: "url",
-      text: query,
-      title: browserDisplayUrl(address),
-      detail: undefined,
-      url: address,
-    });
+  const seats = qenexSeatMatches(query);
+  if (seats) {
+    for (const link of seats) add(seatRow(link));
+  } else {
+    const address = browserAddressUrl(query);
+    if (completedTab) add(tabRow(completedTab));
+    else if (completion) add(historyRow(completion));
+    else if (address !== browserSearchUrl(query)) {
+      add({
+        id: `url:${address}`,
+        kind: "url",
+        text: query,
+        title: browserDisplayUrl(address),
+        detail: undefined,
+        url: address,
+      });
+    }
+    add(searchRow(query));
   }
-  add(searchRow(query));
 
   for (const tab of input.tabs.filter((tab) => tab.id !== input.activeTabId && tab.url && matches(tab)).slice(0, 3)) {
     add(tabRow(tab));

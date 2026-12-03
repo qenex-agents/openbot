@@ -44,6 +44,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import type { MobileSession } from "@/features/auth/api/mobile-auth";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
+import { QENEX_SEATS_TEXT } from "@/features/qenex-seats/model/qenex-seats-text";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
 import {
   type DrawerToolId,
@@ -174,7 +175,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
   onReorder,
   onSelectServer,
 }: ServerDrawerContentProps) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const { theme } = useUniwind();
   const reducedMotion = useReducedMotion();
   const menus = useRef(new Map<string, MenuComponentRef | null>());
@@ -657,6 +658,15 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
               onNavigate={onNavigate}
             />
           ) : null}
+          <View className="pt-1">
+            <DrawerRow
+              icon={Monitor}
+              label={sourceText(QENEX_SEATS_TEXT.title)}
+              href="/qenex-seats"
+              width={rowWidth}
+              onNavigate={onNavigate}
+            />
+          </View>
         </ScrollView>
       </View>
 

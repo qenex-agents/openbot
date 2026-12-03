@@ -1,0 +1,136 @@
+.qenex-seats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30%), 1fr));
+  gap: var(--openbot-space-3);
+}
+
+.qenex-seats-card.ui-button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+  height: auto;
+  padding: var(--openbot-space-2);
+  text-align: left;
+}
+
+.qenex-seats-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-canvas);
+}
+
+.qenex-seats-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.qenex-seats-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--openbot-text-muted);
+}
+
+.qenex-seats-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+}
+
+.qenex-seats-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  margin-bottom: var(--openbot-space-3);
+}
+
+.qenex-seats-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface-raised);
+}
+
+.qenex-seats-notice > svg {
+  flex: none;
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+.qenex-seats-notice code {
+  font-family: var(--openbot-font-mono);
+  color: var(--openbot-text-primary);
+}
+
+.qenex-seats-focus {
+  display: grid;
+  gap: var(--openbot-space-3);
+}
+
+.qenex-seats-focus-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+}
+
+.qenex-seats-focus-header > h4 {
+  margin-right: auto;
+}
+
+.qenex-seats-shot {
+  overflow: hidden;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-canvas);
+}
+
+.qenex-seats-shot-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.qenex-seats-shot-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  aspect-ratio: 16 / 10;
+  color: var(--openbot-text-muted);
+}
+
+.qenex-seats-controls {
+  display: grid;
+  gap: var(--openbot-space-2);
+}
+
+.qenex-seats-control {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.qenex-seats-control > .ui-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.qenex-seats-control > .ui-button {
+  flex: none;
+}

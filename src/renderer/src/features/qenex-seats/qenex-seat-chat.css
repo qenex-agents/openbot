@@ -1,0 +1,318 @@
+/* Per-chat QENEX seat desktop. The desktop is the content: chrome stays one
+   slim header row and everything else is behind the options sheet. */
+
+.qenex-seat-chat {
+  position: fixed;
+  z-index: 80;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  width: min(880px, calc(100vw - 32px));
+  height: min(78vh, 820px);
+  overflow: hidden;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface-raised);
+  box-shadow: var(--openbot-shadow-overlay);
+  color: var(--openbot-text-primary);
+}
+
+/* ---- header ---------------------------------------------------------- */
+
+.qenex-seat-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  flex: none;
+  height: 46px;
+  padding: 0 var(--openbot-space-2) 0 var(--openbot-space-3);
+  border-bottom: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-surface-raised);
+}
+
+.qenex-seat-chat-title {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+}
+
+.qenex-seat-chat-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-text-muted);
+  opacity: 0.5;
+  transition:
+    background var(--openbot-duration-fast) ease,
+    box-shadow var(--openbot-duration-fast) ease,
+    opacity var(--openbot-duration-fast) ease;
+}
+
+.qenex-seat-chat-dot[data-online="true"] {
+  background: var(--openbot-success-text);
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--openbot-success-text) 16%, transparent);
+}
+
+.qenex-seat-chat-name {
+  font-size: var(--openbot-text-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qenex-seat-chat-mode-label {
+  flex: none;
+  font-size: var(--openbot-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--openbot-text-muted);
+}
+
+.qenex-seat-chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+/* ---- options sheet --------------------------------------------------- */
+
+.qenex-seat-chat-sheet {
+  flex: none;
+  padding: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-3);
+  border-bottom: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-surface);
+}
+
+.qenex-seat-chat-note {
+  margin: var(--openbot-space-2) 0 0;
+  max-width: 58ch;
+  font-size: var(--openbot-text-xs);
+  line-height: 1.5;
+  color: var(--openbot-text-muted);
+}
+
+.qenex-seat-chat-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-3);
+}
+
+.qenex-seat-chat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qenex-seat-chat-label {
+  font-size: var(--openbot-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--openbot-text-muted);
+}
+
+.qenex-seat-chat-sheet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-2);
+}
+
+.qenex-seat-chat-error {
+  margin-right: auto;
+  font-size: var(--openbot-text-xs);
+  color: var(--openbot-danger-text);
+}
+
+/* ---- stage ----------------------------------------------------------- */
+
+.qenex-seat-chat-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--openbot-bg-surface);
+}
+
+.qenex-seat-chat-launch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 46ch;
+  padding: 0 var(--openbot-space-3);
+  text-align: center;
+}
+
+.qenex-seat-chat-launch-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-canvas);
+  color: var(--openbot-text-muted);
+}
+
+.qenex-seat-chat-launch-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.qenex-seat-chat-launch-title {
+  margin: 0;
+  font-size: var(--openbot-text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.qenex-seat-chat-launch-note {
+  margin: 0 auto;
+  max-width: 42ch;
+  font-size: var(--openbot-text-xs);
+  line-height: 1.55;
+  color: var(--openbot-text-muted);
+  text-align: left;
+}
+
+.qenex-seat-chat-kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-xs);
+  background: var(--openbot-bg-canvas);
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-mono);
+  font-size: var(--openbot-text-xs);
+  white-space: nowrap;
+}
+
+.qenex-seat-chat-launch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.qenex-seat-chat-shot {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: crosshair;
+}
+
+.qenex-seat-chat-empty {
+  display: flex;
+  flex-direction: column;
+  max-width: 44ch;
+  padding: 0 var(--openbot-space-3);
+  text-align: center;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+}
+
+.qenex-seat-chat-empty svg {
+  width: 22px;
+  height: 22px;
+  opacity: 0.5;
+}
+
+/* ---- snapshot tray --------------------------------------------------- */
+
+.qenex-seat-chat-tray {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+  flex: none;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border-top: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-surface-raised);
+}
+
+.qenex-seat-chat-tray-input {
+  flex: 1 1 200px;
+  min-width: 120px;
+}
+
+.qenex-seat-chat-tray-key {
+  flex: 0 0 92px;
+}
+
+.qenex-seat-chat-stamp {
+  margin-left: auto;
+  font-size: var(--openbot-text-xs);
+  color: var(--openbot-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- error bar ------------------------------------------------------- */
+
+.qenex-seat-chat-errorbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 7px var(--openbot-space-3);
+  border-top: 1px solid color-mix(in srgb, var(--openbot-danger-text) 25%, transparent);
+  background: color-mix(in srgb, var(--openbot-danger-text) 8%, transparent);
+  color: var(--openbot-danger-text);
+  font-size: var(--openbot-text-xs);
+}
+
+.qenex-seat-chat-errorbar svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+/* ---- responsive ------------------------------------------------------ */
+
+@media (max-width: 640px) {
+  .qenex-seat-chat {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    height: auto;
+    max-height: none;
+    transform: none;
+    border-radius: var(--openbot-radius-md);
+  }
+
+  .qenex-seat-chat-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qenex-seat-chat-tray-key {
+    flex: 0 0 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qenex-seat-chat-dot {
+    transition: none;
+  }
+}

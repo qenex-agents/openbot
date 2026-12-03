@@ -83,4 +83,6 @@ export interface OpenBotDesktopApi extends Omit<BridgedDesktopApi, "agent" | "br
   agent: AgentDesktopApi;
   browser: BrowserDesktopApi;
   servers: ServersDesktopApi;
+  /** Host-injected QENEX seat service token; the seat API is token-authenticated. */
+  qenexSeatToken?: string;
 }
