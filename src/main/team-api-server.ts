@@ -77,6 +77,7 @@ import {
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
   withAttachmentDimensions,
 } from "@openbot/contracts/team-protocol/attachment-dimensions-v1";
+import { ATTACHMENT_RANGES_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import {
   ATTACHMENT_THUMBHASH_CAPABILITY,
   type AttachmentThumbhashLookup,
@@ -137,6 +138,7 @@ import {
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
+  CHANNEL_TASK_WAITS_V2_CAPABILITY,
   COMPUTER_ACTIVITY_CAPABILITY,
   CONNECTORS_CAPABILITY,
   DISCORD_ACCESS_CAPABILITY,
@@ -3087,6 +3089,7 @@ export class TeamApiServer {
       channelBrowser: route.capabilities.has(CHANNEL_BROWSER_CAPABILITY),
       channelSeenSubtasks: route.capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
       channelTaskWaits: route.capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
+      channelTaskWaitsV2: route.capabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
       mcpManyServers: route.capabilities.has(MCP_MANY_SERVERS_CAPABILITY),
       providerManyAccounts: route.capabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
       providerManyAccountsV2: route.capabilities.has(PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY),
@@ -3567,6 +3570,7 @@ export class TeamApiServer {
         if (capability === AGENT_HIDDEN_WORK_CAPABILITY) return this.#options.hiddenAgents !== undefined;
         if (capability === AGENT_COLORS_CAPABILITY) return true;
         if (capability === AGENT_VOICES_CAPABILITY) return true;
+        if (capability === ATTACHMENT_RANGES_CAPABILITY) return true;
         if (capability === CHAT_COLORS_CAPABILITY) return true;
         if (capability === AGENT_TASKS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;

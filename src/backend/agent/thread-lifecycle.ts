@@ -188,6 +188,7 @@ export interface ThreadLifecycleHooks {
   logReleaseFailure(provider: AgentProvider, error: unknown): void;
   reportMcpDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void;
   logHandoffReadFailure(provider: AgentProvider, error: unknown): void;
+  endThreadWork(externalThreadId: string): void;
 }
 
 export interface ThreadLifecycleOptions {
@@ -262,6 +263,7 @@ export class ThreadLifecycle {
   readonly #archiveRetries: CodexArchiveRetries;
   readonly #pendingRuntimeRefreshes = new Set<string>();
   readonly #mcpRuntimeRefreshes = new Set<string>();
+  readonly #threadRuntimeRefreshes = new Map<string, number>();
   readonly #pendingStarts = new Map<string, number>();
   readonly #pendingMainStarts = new Map<string, number>();
   readonly #idleReleases = new Map<string, Deferred.Deferred<void>>();
@@ -312,6 +314,22 @@ export class ThreadLifecycle {
 
   runtimeRefreshPending(agentId: string): boolean {
     return this.#pendingRuntimeRefreshes.has(agentId);
+  }
+
+  threadRuntimeMarks(): Map<string, number> {
+    return new Map(
+      this.#store
+        .list()
+        .flatMap((agent) => this.#store.database.activeProviderSessionThreads(agent.id))
+        .map((threadId) => [threadId, this.#threadRuntimeRefreshes.get(threadId) ?? 0]),
+    );
+  }
+
+  threadRuntimeUnchanged(threadId: string, mark: number): boolean {
+    return (
+      (this.#threadRuntimeRefreshes.get(threadId) ?? 0) === mark &&
+      this.#store.database.listProviderSessions(threadId).some((session) => session.state === "active")
+    );
   }
 
   readonly refreshAgentRuntime = Effect.fn("ThreadLifecycle.refreshAgentRuntime")(function* (
@@ -639,6 +657,7 @@ export class ThreadLifecycle {
     const client = this.#conversation.openClientFor(externalThreadId);
     yield* this.#releaseProviderSession(externalThreadId, client);
     if (archive && client) yield* this.#archiveSession(client, externalThreadId);
+    this.#hooks.endThreadWork(externalThreadId);
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
@@ -1568,6 +1587,7 @@ export class ThreadLifecycle {
     const session = this.#store.database.activeProviderSession(publicThreadId, agent.provider);
     if (session?.externalSessionId !== externalThreadId) return;
     this.#store.database.deactivateProviderSessions(publicThreadId);
+    this.#hooks.endThreadWork(externalThreadId);
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
@@ -1684,6 +1704,7 @@ export class ThreadLifecycle {
     threadId: string,
     reloadProvider: AgentProvider | null = null,
   ) {
+    this.#threadRuntimeRefreshes.set(threadId, (this.#threadRuntimeRefreshes.get(threadId) ?? 0) + 1);
     const sessions = this.#store.database.listProviderSessions(threadId).filter((one) => one.state === "active");
     if (reloadProvider && sessions.length > 0 && sessions.every((one) => one.provider === reloadProvider)) {
       for (const session of sessions) {
@@ -1696,6 +1717,7 @@ export class ThreadLifecycle {
     this.#failedTurnImages.delete(threadId);
     for (const session of sessions) {
       yield* this.#releaseProviderSession(session.externalSessionId);
+      this.#hooks.endThreadWork(session.externalSessionId);
       this.#conversation.unbindThread(session.externalSessionId);
       this.#conversation.unloadThread(session.externalSessionId);
       this.#compaction.forgetThread(session.externalSessionId);

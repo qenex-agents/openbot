@@ -100,6 +100,8 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} 在開始處理前取消了這條訊息。請重新發送訊息。",
   "error.agent.toolLoopStopped":
     "{provider} 多次重複了一個失敗的步驟，因此 OpenBot 停止了該輪次。請重新發送訊息，或選擇其他模型。",
+  "error.agent.repeatedStepStopped":
+    "{provider} 多次重複了同一個步驟，因此 OpenBot 停止了該輪次。請重新發送訊息，或選擇其他模型。",
   "error.agent.answerCutOff": "智慧體在完成回答之前停止了，因此回答不完整。請重新發送訊息。",
   "error.agent.compactionConnectionLost":
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，然後傳送訊息以繼續。",
@@ -150,6 +152,8 @@ export const messages = {
   "error.agent.backupModelsLocalOnly": "備用模型只能在執行該助手的電腦上設定。",
   "error.agent.backupModelsAtLimit":
     "現在沒有備用模型可以接手：每個備用模型都已達到使用上限，或剛剛失敗。同一帳號的模型可能共用一個上限。要現在繼續，請新增來自其他供應商或其他帳號的備用模型，或等待上限重置。",
+  "error.agent.backupModelsWorkspaceOnly":
+    "現在沒有備用模型可以接手：在 Windows 和 Linux 上，此智慧體的備用模型不支援「僅工作區」。要現在繼續，請在智慧體設定中將權限改為「完全訪問」，新增來自 Claude 或 ChatGPT 的備用模型，或等待上限重置。",
   "error.agent.taskLimitLocalOnly": "任務併發數只能在執行該助手的電腦上設定。",
   "error.agent.localScriptsOff": "該助手不允許使用本機指令碼。",
   "error.agent.localScriptsRateLimited":

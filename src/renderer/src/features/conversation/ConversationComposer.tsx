@@ -18,6 +18,7 @@ import {
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  isTeammateRequest,
   type QueueSnapshot,
   queueHoldWorker,
   routineRunsTurn,
@@ -284,13 +285,15 @@ export function ConversationComposer() {
     );
     return keyError ? props.onManageProviders : undefined;
   };
+  const errorBannerHasAction = () =>
+    Boolean(updateOpenCodeKey() || currentChatErrorLink() || currentChatErrorDetails());
   const errorInChat = (error: string) => {
     for (let index = props.messages.length - 1; index >= 0; index -= 1) {
       const message = props.messages[index];
       if (message?.author === "you") return false;
       const marker = message?.actionMarker;
       if (
-        (marker?.kind === "sign-in-failure" || marker?.kind === "no-answer") &&
+        (marker?.kind === "sign-in-failure" || (marker?.kind === "no-answer" && !errorBannerHasAction())) &&
         readableAgentError(marker.text) === error
       )
         return true;
@@ -633,6 +636,11 @@ export function ConversationComposer() {
                       routineRuns={props.queue?.deliveries.some(
                         (delivery) =>
                           delivery.sender.kind === "routine" &&
+                          (delivery.status === "starting" || delivery.status === "running"),
+                      )}
+                      agentRequestRuns={props.queue?.deliveries.some(
+                        (delivery) =>
+                          isTeammateRequest(delivery) &&
                           (delivery.status === "starting" || delivery.status === "running"),
                       )}
                       onRunAsTask={props.threads?.onRunQueuedMessage}
