@@ -116,8 +116,9 @@ run only stores the cursor.
 ## Read
 
 In `read` mode, `authenticateSessionId` (the access-token bearer check) uses the object when the
-session cache has the change list. The session-token check, the session ticket and every other read
-stay on D1.
+session cache has the change list. The session-token check and every other read stay on D1. The
+session ticket and the session start use the object only through `TICKET_TRUTH_MODE`; see
+[Ticket truth](host-truth-shadow.md#ticket-truth).
 
 1. The Worker calls `sessionTruthRead(sessionId, now)` on the object of the user in the token.
 2. When no answer comes in `SESSION_TRUTH_READ_WAIT_MS`, the Worker also starts the D1 read and
@@ -132,6 +133,9 @@ The object answer has the profile fields, so a valid read makes no D1 statement.
 in the object is from an earlier UTC day, the read also updates `last_used_at` in D1 and touches the
 object. So in read mode, D1 and the object each write the last use at most once a day. A sampled read is checked against the D1 primary
 (`read.verified` and `diff.read.*`). Sessions that changed in the last 60 s are skipped.
+
+With `TRUTH_LOCAL_CACHE` `on`, a valid object answer is kept in the Cache API of the location for
+at most 60 s. See [Local answer cache](host-truth-shadow.md#local-answer-cache).
 
 The result of the 10x load test of read mode is in [Session truth load test](session-truth-load-test.md).
 
@@ -164,17 +168,55 @@ made or revoked in the last 60 s are skipped. The object counts each difference 
 | `read.fallback.unsynced`, `read.fallback.stale`, `read.fallback.changed`, `read.fallback.<state>` | D1 answered the read; the reason |
 | `read.failed.<reason>` | the object call failed; D1 answered |
 | `read.slow` | the object did not answer in the read wait |
+| `cache.hit`, `cache.miss` | with `TRUTH_LOCAL_CACHE` `on`: the local answer cache answered, or the read asked the object |
 | `read.verified` | object answers checked against the D1 primary |
 | `diff.read.missing`, `diff.read.revoked`, `diff.read.expired`, `diff.read.user`, `diff.read.mobile` | an object answer that the D1 primary does not agree with |
 | `stale.marked`, `stale.failed` | stale marks set, and stale marks that failed |
 
-`diff.*` and the failure kinds are written at once. The `compare.*` counts collect in the isolate
-and are written once each minute, by the `*/1` cron or by the next compare after 60 s. Read them
-with a read-only query:
+`diff.*` and the failure kinds are written at once. The other counts collect in the isolate. With
+`TRUTH_COUNTER_SINK` `d1`, the isolate writes them by the `*/1` cron or by the next count after
+300 s. With `object`, it sends them to the counter sink after 60 s (see
+[Counter sink](#counter-sink)). Read them with a read-only query:
 
 ```sql
 SELECT day, kind, count FROM session_truth_counters ORDER BY day DESC, kind;
 ```
+
+## Counter sink
+
+The isolate counts (`read.*`, `compare.*` and the other kinds that are not written at once) can go
+through one object, `TruthCounterSink`, before they go to D1. The host truth read counters use the
+same object (see [host truth counter sink](host-truth-shadow.md#counter-sink)).
+
+| Part | Location |
+| --- | --- |
+| Object class `TruthCounterSink`, binding `TRUTH_COUNTERS`, one instance named `truth-counters` | `apps/auth-api/src/server/truth-counter-sink-object.ts`, objects Worker |
+| Send with D1 fallback, upsert SQL | `apps/auth-api/src/server/truth-counters.ts` |
+
+`TRUTH_COUNTER_SINK` selects the path:
+
+| Value | Effect |
+| --- | --- |
+| `d1` (`preview`) | Each isolate writes its counts to D1 with one upsert. This is the earlier behaviour. |
+| `object` (production since 2026-12-05, and `test`) | Each isolate sends its counts to the sink after 60 s, or by the `*/1` cron. The sink adds them and writes all of them to D1 with one batch about once a minute (alarm). |
+
+- The sink uses the same upsert SQL and the same tables (`session_truth_counters`,
+  `host_truth_differences`), so the gate queries do not change.
+- The sink removes a count only after the D1 batch succeeds. When the batch fails, it tries again
+  with exponential backoff and jitter (60 s to 15 min), at most 8 times. Then it keeps the counts and
+  sets a new alarm at the next count that it gets.
+- When the sink call fails or takes more than 5 s, the isolate writes its counts to D1 directly. No
+  count is lost because of a sink failure.
+- The sink keeps its counts in memory. Its only object storage write is the alarm: about 1 row
+  write a minute, set by the first count after a flush. When the object restarts (for
+  example at a deploy), it loses the counts of at most about 1 minute. The isolate counts of the `d1`
+  mode have the same risk.
+- A send has no idempotency key, because the isolate does not send again to the sink. When a sink
+  call times out after the sink got the counts, the D1 fallback can count that batch 2 times. These
+  counts are for monitoring only. `diff.*` and the failure kinds do not go through the sink and stay
+  exact.
+- The batch writes of the sink do not show in `d1QueriesAdaptiveGroups` or in `wrangler tail`. To
+  see that the counts grow, read `SUM(count)` of the table two times, some minutes apart.
 
 ## Cost
 
@@ -199,6 +241,9 @@ Rows written in the E2E (`.openbot-build/session-truth-shadow/report.json`):
 - A change can be lost for a read when all of these occur: the sync fails, the stale mark also
   fails, the change is older than the 15-minute change list, and the object answers again before the
   outbox try. The `diff.read.*` counters show it.
-- The session ticket has no host ID in the token, so it stays on D1.
+- The session ticket has no host ID in the request. With `TICKET_TRUTH_MODE` `read`, a session
+  directory (session ID to host ID, user ID and sign-in hash) gives the host. The object method
+  `sessionTruthTicket` answers for the caller and for the sign-in that owns the remote session. It
+  writes no row. See [Ticket truth](host-truth-shadow.md#ticket-truth).
 - The triggers of migrations 0018, 0077 and 0083 and the `auth_session_changes` poll stay. They go
   with the switch after 14 days.

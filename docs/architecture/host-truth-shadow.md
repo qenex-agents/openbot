@@ -3,8 +3,10 @@
 Step 5.3, item 1: the `HostState` object keeps a copy of the host truth (host credential,
 memberships, open remote sessions). D1 stays the truth in every mode. In the modes `shadow` and
 `compare` the object copy is only measured. The mode `read` lets the copy answer host credential
-checks; see [Read mode](#read-mode). Production stays on `compare` until 2 days in a row have 0
-`compare.host.*` and `compare.session.*` rows (not before 2026-12-05). The rule "HostState is a
+checks; see [Read mode](#read-mode). Production went to `read` on 2026-12-05 after 2 full days with 0
+`compare.host.*` rows (2026-12-03 and 2026-12-04), and went back to `compare` on the same day: see
+[Read mode result](#read-mode-result-2026-12-05). `compare.session.*` rows do not stop a switch:
+`read` answers host credential checks only, and session checks stay on D1. The rule "HostState is a
 cache" in `apps/auth-api/AGENTS.md` stays as it is: each answer that the copy cannot prove goes to
 D1.
 
@@ -15,7 +17,7 @@ Code: `apps/auth-api/src/server/host-truth.ts` (Worker side) and
 ## Modes
 
 `HOST_TRUTH_MODE` in `apps/auth-api/wrangler.jsonc`. The value is `"compare"` in production and `"off"`
-in preview and test. Only the E2E sets `"read"`.
+in preview and test.
 
 | Mode | Behavior |
 | --- | --- |
@@ -24,7 +26,7 @@ in preview and test. Only the E2E sets `"read"`.
 | `compare` | `shadow`, plus 1 in `HOST_TRUTH_SAMPLE` calls of `startSession`, `issueSessionTicket`, `issueHostTicket` and `routeHost` compare the D1 answer with the object copy. |
 | `read` | `compare`, plus the object copy answers host credential checks. A revoking write syncs the copy before the response. |
 
-`HOST_TRUTH_SAMPLE` (production `"1"`) and `HOST_TRUTH_SWEEP` (production `"200"`, at most 200)
+`HOST_TRUTH_SAMPLE` (production `"100"`) and `HOST_TRUTH_SWEEP` (production `"200"`, at most 200)
 are read only when the mode is not `off`. `HOST_TRUTH_READ_WAIT_MS` (default 150, at most 5000,
 production `"50"`) is read only in `read`.
 
@@ -87,21 +89,24 @@ logo, failed Signal home) come from one replica read of `HOST_COPY_CREDENTIALS_S
 Revocations: token rotation, `revokeHostCredential`, a membership change, an `auth_epoch` increase
 (owner transfer, host key handover) and a host delete call `#hostChanged`. In `read` this syncs the
 copy inline (limit 1 s) before the HostState invalidation and before the response. If the sync fails,
-the stale mark makes the next read go to D1. Session checks, session ends and the sign-out trigger
-stay on D1: the session ticket route has no host ID, and the sign-in row is not in the copy.
+the stale mark makes the next read go to D1. The session ticket and the session start use the copy
+only through `TICKET_TRUTH_MODE`; see [Ticket truth](#ticket-truth).
 
 Sampling: 1 in `HOST_TRUTH_SAMPLE` `valid` answers reads the same 5 fields from the D1 primary in the
 background (`read.verified`) and compares them with the copy (place `host-read`). With
-`HOST_TRUTH_SAMPLE` `"1"` each read also reads the primary, so set it higher (for example `"100"`)
-when `read` goes to production.
+`HOST_TRUTH_SAMPLE` `"1"` each read also reads the primary. Production uses `"100"`, which also
+makes `compare` 1 in 100.
 
 Read counters stay in the isolate and are written as one upsert after 60 s, or by the `*/1` cron.
+With `TRUTH_COUNTER_SINK` `object`, they go to the counter sink instead (see
+[Counter sink](#counter-sink)).
 
 | Kind | Meaning |
 | --- | --- |
 | `read.valid` | The copy answered. |
 | `read.fallback`, `read.fallback.<state>` | The copy answered `unsynced`, `stale` or `deleted`, and the check used D1. |
 | `read.slow`, `read.failed` | The object did not answer in time, or failed. The check used D1. |
+| `cache.hit`, `cache.miss` | With `TRUTH_LOCAL_CACHE` `on`: the local answer cache answered, or the read asked the object. See [Local answer cache](#local-answer-cache). |
 | `read.verified`, `read.verify.failed` | A sampled primary read of a `valid` answer. |
 | `mark.set`, `mark.failed` | A stale mark after a failed sync was set, or could not be set. |
 
@@ -110,6 +115,59 @@ the host lookups were 297k (`HOST_COPY_CREDENTIALS_SQL`) and 159k (`#host`), abo
 average. In `read` most of them become one object call and one replica read, so the primary loses
 about 900 to 1,100 queries a minute at peak. The snapshot reads of the sync (263k) and the session
 ticket checks (484k and 254k) stay.
+
+## Read mode result (2026-12-05)
+
+Measured on the D1 primary, 10 min before (09:20 to 09:30 UTC) and 10 min after (09:44 to 09:54 UTC)
+the switch to `read`. Worker errors stayed 0 and `compare.host.*` stayed 0.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| D1 primary queries a minute | 4,438 | 4,697 |
+| Host credential reads on the primary a minute | about 47 | about 57 |
+| `host_truth_differences` upserts a minute | 0 | about 186 |
+| Share of reads that went to D1 as `read.slow` | none | about 1 in 3 |
+
+The estimate in [Read mode](#read-mode) was too high: the HostState credential copy already answered
+most host credential checks, so only about 47 a minute reached the primary. In `read`, each isolate
+writes its read counters once a minute, and these upserts cost more than the reads that the copy
+removed. About 1 in 3 reads took more than `HOST_TRUTH_READ_WAIT_MS` (50 ms) and then used D1.
+Production went back to `compare`, which keeps the copy current. Before a new switch to `read`,
+write the read counters less often and find the cause of the slow reads.
+
+## Local answer cache
+
+`TRUTH_LOCAL_CACHE` `on` puts a cache of the Workers Cache API (`truth-answers`) in front of two
+object reads in `read` mode: the session read of `SESSION_TRUTH_MODE` and the host credential read
+of `HOST_TRUTH_MODE`. Production and the test environment use `off`. `TRUTH_LOCAL_CACHE_TTL_S` sets
+the life of an entry (default 30 s, at most 60 s). The 2026-11-28 decision permits a revoke delay of
+at most 60 s.
+
+- The cache keeps only a `valid` answer. It never keeps a refusal, a fallback or a failure.
+- The key is a SHA-256 hash of `session:<id>`, `user:<id>` or `host:<id>`. A key holds no token.
+- A session entry is used only for the same user, before `expiresAt`, inside the idle timeout, and
+  when the change guard of [Session truth read](session-truth.md#read) is false. So a D1 change of
+  the session or the user, from each path and in each location, stops the entry when the change
+  list shows it.
+- A host entry gives the same answer as the object. The Worker still compares the token hash of
+  the request.
+- A revoke purges the entry in the location where it runs: `#sessionsChanged` purges the
+  `session:` key before the response, `sessionTruth.changed()` purges the `user:` key, and
+  `#hostChanged` purges the `host:` key. A purge also writes a purge mark for one TTL, so an object
+  read that started before the revoke cannot store its old answer after it.
+- The object sync comes after the first purge, so a read between the two can still get the old
+  answer from the object. Thus the `user:` and `host:` keys are purged again when the object sync
+  ends, also when it fails.
+- The Cache API is local to one location. Other locations keep the entry until its TTL ends
+  (at most 60 s), inside the 60 s rule. A session entry stops sooner when the change list of that
+  isolate shows the change.
+- A Cache API failure is a miss. The read then asks the object, as with `off`.
+
+Counters (same path as the other read counters): `cache.hit` (the entry answered, with no object
+call) and `cache.miss` (no usable entry, the read asked the object). `off` writes neither.
+
+The session read seldom gets a hit today, because the 10 min session cache in each isolate answers
+first. The host read had no shared cache before. The effect on `read.slow` is not measured yet.
 
 ## Backfill
 
@@ -145,6 +203,25 @@ SELECT cursor, passes, updated_at FROM host_truth_sweep;
 
 The object also keeps its own counts in `truth_difference`. `truthCopy()` returns them.
 
+### Counter sink
+
+The read counters (`read.*`, `mark.*`) are many, and in `read` mode each isolate wrote one upsert a
+minute (about 186 a minute in production on 2026-12-05). `TRUTH_COUNTER_SINK` selects how they go
+to D1:
+
+| Value | Effect |
+| --- | --- |
+| `d1` (production and `preview`) | Each isolate writes its read counters to D1 with one upsert. This is the earlier behaviour. |
+| `object` (`test`) | Each isolate sends its read counters to one `TruthCounterSink` object (binding `TRUTH_COUNTERS`, objects Worker). The sink writes the sum of all isolates to D1 with one batch about once a minute. |
+
+The sink uses the same upsert into `host_truth_differences`, so the gate queries do not change. The
+difference kinds (`compare.*`, `stale.*`, `check.*` and the others in the table above) do not go
+through the sink and stay exact. When the sink call fails or takes more than 5 s, the isolate writes
+to D1 directly. The retry, memory and double-count rules are in
+[session truth counter sink](session-truth.md#counter-sink). The E2E
+(`bun run test:host-truth-shadow`) checks that the sink holds the counts until its flush, that the
+flush writes the exact counts, and that a failed sink call writes to D1 directly, for both tables.
+
 ## Write budget (object SQLite rows, measured by the E2E)
 
 The truth tables use `WITHOUT ROWID`, so a row with a text primary key writes 1 row and not 2.
@@ -171,6 +248,74 @@ The truth tables use `WITHOUT ROWID`, so a row with a text primary key writes 1 
 D1 writes: 0 on each normal action. 1 counter upsert for each compare that finds a difference. 1
 outbox insert (and 1 counter upsert in the same batch) only when an object call fails.
 
+## Ticket truth
+
+Step 5.3, part 3. `TICKET_TRUTH_MODE` (`off`, `compare`, `read`) lets the session ticket and the
+session start get their answer from the objects, with no D1 query. It is `off` in production,
+`env.preview` and `env.test`. It works only when `HOST_TRUTH_MODE` and `SESSION_TRUTH_MODE` are each
+`shadow`, `compare` or `read`, because these keep the copies current. Code:
+`apps/auth-api/src/server/ticket-truth.ts`. E2E: `apps/auth-api/scripts/ticket-truth-e2e.ts`
+(`bun run test:ticket-truth`).
+
+| Route | D1 statements in `off` | Object answer in `read` | Writes that stay in D1 |
+| --- | --- | --- | --- |
+| Session ticket (`POST /v2/remote/sessions/<sessionId>/ticket` and the browser API) | One `signedInSessionSql` read on the replica, then on the primary when the replica has no settled row. | HostState `readTruthSession`: the open session, the active membership, the role, `auth_epoch` and `signal_home`. AccountLive `sessionTruthTicket`: the caller (token hash or access-token session ID) and the sign-in that owns the remote session. | `last_used_at` at most once a UTC day (`updateSessionActivity`). |
+| Session start (`POST /v2/remote/sessions` and the browser API) | `START_SESSION_MEMBERSHIP_SQL` on the replica, then on the primary. For a new session: one batch (`UPDATE` of expired sessions, `INSERT OR IGNORE`). | HostState `readTruthStart`: the active membership and role, and the open sessions of this user and sign-in. AccountLive `sessionTruthTicket`: the sign-in is valid. | The batch for a new session: one row for each session start. |
+| Host ticket (`POST /v2/remote/hosts/<hostId>/ticket`) | No change in this step. The HostState credential copy (`HOST_STATE_MODE`) and the host truth read mode already answer the credential. | None in this step. | None. |
+
+The session ticket request has no host ID. The Worker finds the host in a session directory: the
+session ID gives the host ID, the user ID and the sign-in hash. These 3 values of a remote session
+never change, so an entry never becomes wrong. The Worker adds an entry when D1 or the start route
+gives a session. It keeps up to 10,000 entries in the isolate and puts each entry in the Cache API
+(`remote-session-directory`, 7 days). A missing entry goes to D1 (`ticket.fallback.directory`).
+
+The Worker uses the object answer only when each of these is true:
+
+1. The directory entry exists, and its user and sign-in hash agree with the HostState answer.
+2. HostState answers `valid`: the copy is synced, has no stale mark, and has the open session with
+   an active membership. Other answers are `unsynced`, `stale`, `deleted`, `missing`, `closed` and
+   `inactive`.
+3. AccountLive answers `valid`: the copy is synced, has no stale mark, the caller is valid, and the
+   sign-in that owns the remote session is valid.
+4. The session cache change list is loaded, and it shows no change of the caller, of the owner
+   sign-in or of the user at or after the AccountLive sync time minus 2 s. A revoke in this isolate is
+   seen at once. A revoke in another isolate is seen within one change list poll (30 s).
+5. The D1 bookmark of the client is not newer than the bookmark of the HostState copy.
+6. For a bound browser sign-in, the caller is the sign-in that owns the remote session.
+7. For a start: the role is allowed, and the copy has exactly one open session for this sign-in.
+
+In each other case the route reads D1 as in `off`. An object that does not answer in
+`TICKET_TRUTH_READ_WAIT_MS` (production value `50`) races D1, and the first usable answer wins
+(`*.slow`). Each object call stops after 2 s. No answer of an object can refuse a request: only D1
+refuses. For `unsynced`, `stale` and a change guard hit, the Worker syncs the host or the user again,
+at most once each 60 s for each host or user in one isolate.
+
+Revocations in `read`: a member removal, a role change, a credential change, a session end and a
+sign-out of all sessions sync the host copy inline (limit 1 s) before the response, as host truth
+`read` does. When the sync fails, the stale mark sends the next read to D1. A sign-in revoke changes
+the session cache change list and syncs the AccountLive copy. The E2E drops all background work after
+a revoke and after a member removal, and shows that the next ticket is refused.
+
+`compare` runs the D1 path and, on 1 in `TICKET_TRUTH_SAMPLE` requests, asks the objects in the
+background and counts the result: `ticket.compare.<kind>` and `start.compare.<kind>`, where the kind
+is `same`, `same.refused`, `same.new`, `missing`, `extra`, `extra.new` or `diff.<field>`. `extra`
+means that the objects accepted a request that D1 refused. It must stay 0 before a switch to `read`.
+In `read`, 1 in `TICKET_TRUTH_SAMPLE` object answers is checked against the D1 primary in the
+background (`ticket.verify.<kind>`). Other kinds: `ticket.valid`, `start.valid`,
+`<route>.fallback.<reason>` and `<route>.slow`.
+
+The counters stay in the isolate and go to `host_truth_differences` through `sendTruthCounts`, the
+same path as the host truth read counters. With `TRUTH_COUNTER_SINK` `d1`, the isolate writes one
+upsert after 5 min, or with the `*/1` cron. The 1-minute upsert of the host truth read counters cost
+more than it saved (see [Read mode result](#read-mode-result-2026-12-05)). With `object`, the isolate
+sends them to the counter sink after 60 s, and goes to D1 directly when the sink fails.
+
+Object rows written: 0 for each ticket and start read. The E2E measures this.
+
+Measured in the E2E (local workerd): a valid session ticket makes 0 D1 statements in `read` and 1
+replica statement in `off`. A start of a known session makes 0 D1 statements in `read` and 1 to 3 in
+`off`.
+
 ## Known gaps
 
 - A user delete has no Worker path. The member cascade is repaired by the sweep or by a compare. The
@@ -190,3 +335,11 @@ outbox insert (and 1 counter upsert in the same batch) only when an object call 
 - The sync runs inline on the write paths, after the D1 commit. It adds one D1 read and one
   object call to the latency of these writes when the mode is not `off`. In `read` a revoking write
   also waits for the sync.
+- Ticket truth: when the inline host sync and the stale mark both fail, a removed member can get a
+  ticket until the outbox retry. This is the same gap as host truth `read`.
+- Ticket truth: a sign-in revoke in another isolate is seen within one change list poll (30 s),
+  when the AccountLive sync also fails. The access-token read of session truth has the same gap.
+- Ticket truth: the host ticket route does not use the truth copy. The truth copy has no name, logo
+  or failed Signal home, and the HostState credential copy already answers this route.
+- Ticket truth: the AccountLive socket ticket stays on D1, so that an object never calls itself.
+- Ticket truth: a new session still needs one D1 primary read and one batch write.
