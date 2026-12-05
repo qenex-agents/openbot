@@ -123,6 +123,7 @@ import {
   AGENT_INSTALL_CAPABILITY,
   AGENT_MEMORY_LIMIT_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
+  AGENT_TURN_RETRY_CAPABILITY,
   AGENT_UPDATE_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
@@ -181,6 +182,7 @@ import {
   PROVIDER_ACCOUNT_RELAY_CAPABILITY,
   PROVIDER_ACCOUNT_RELAY_V2_CAPABILITY,
   PROVIDER_ACCOUNTS_CAPABILITY,
+  PROVIDER_ACCOUNTS_EVENTS_CAPABILITY,
   PROVIDER_DEFAULT_CAPABILITY,
   PROVIDER_HOST_SIGN_IN_CAPABILITY,
   PROVIDER_SIGN_IN_RELAY_V2_CAPABILITY,
@@ -321,7 +323,10 @@ import {
   withPromptQuestionDetails,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-code-v1";
-import { PROVIDER_ACCOUNT_KEYS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-keys-v1";
+import {
+  PROVIDER_ACCOUNT_API_KEYS_CAPABILITY,
+  PROVIDER_ACCOUNT_KEYS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/provider-account-keys-v1";
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-strategy-v1";
@@ -1064,6 +1069,16 @@ export class TeamApiServer {
 
   connectedClientCount(): number {
     return this.#eventClients.size;
+  }
+
+  providerAccountsListening(): boolean {
+    for (const connection of this.#eventClients.values())
+      if (
+        connection.capabilities.has(PROVIDER_ACCOUNTS_EVENTS_CAPABILITY) &&
+        canAdministerServer(this.#connectionMember(connection).role)
+      )
+        return true;
+    return false;
   }
 
   lastClientUseAt(): number | null {
@@ -2034,6 +2049,7 @@ export class TeamApiServer {
         queueHold: capabilities.has(QUEUE_HOLD_CAPABILITY),
         queueHoldSignIn: capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
         errorLink: capabilities.has(AGENT_ERROR_LINK_CAPABILITY),
+        turnRetry: capabilities.has(AGENT_TURN_RETRY_CAPABILITY),
         uiBlocks: capabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
         subagents: capabilities.has(TEAM_SUBAGENTS_CAPABILITY),
         promptMultiSelect: capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
@@ -2235,7 +2251,11 @@ export class TeamApiServer {
         continue;
       }
       const { member, blocked, key: blockedKey } = accessFor(connection);
-      if (event.type === "crm-changed" && !canAdministerServer(member.role)) continue;
+      if (
+        (event.type === "crm-changed" || event.type === "provider-accounts-changed") &&
+        !canAdministerServer(member.role)
+      )
+        continue;
       const protocol = eventProtocol(connection.capabilities);
       const encodeEvent = (event: AgentEvent, options: { preserveSemanticTags?: boolean } = {}, sharedAs?: string) => {
         const key =
@@ -3555,7 +3575,8 @@ export class TeamApiServer {
         if (capability === NEAR_WALLET_CAPABILITY) return this.#options.nearWallet !== undefined;
         if (capability === VAULT_MEMBER_SAVE_CAPABILITY) return this.#options.vault !== undefined;
         if (capability === PROVIDER_HOST_SIGN_IN_CAPABILITY) return this.#options.providerHostSignIns !== undefined;
-        if (capability === PROVIDER_ACCOUNTS_CAPABILITY) return this.#options.providerAccounts !== undefined;
+        if (capability === PROVIDER_ACCOUNTS_CAPABILITY || capability === PROVIDER_ACCOUNTS_EVENTS_CAPABILITY)
+          return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_MODELS_CAPABILITY) return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_POOL_CAPABILITY) return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY)
@@ -3564,6 +3585,7 @@ export class TeamApiServer {
         if (capability === LIVE_VOICE_ACCOUNT_CAPABILITY)
           return this.#options.providerAccounts !== undefined && this.#options.liveVoice !== undefined;
         if (capability === PROVIDER_ACCOUNT_KEYS_CAPABILITY) return this.#options.providerAccounts !== undefined;
+        if (capability === PROVIDER_ACCOUNT_API_KEYS_CAPABILITY) return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_CODE_CAPABILITY) return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_USAGE_RESET_CAPABILITY) return this.#options.providerUsageResets !== undefined;
         if (capability === PROVIDER_SIGN_OUT_CAPABILITY) return this.#options.providerSignOut !== undefined;
@@ -4059,6 +4081,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   AGENT_ERROR_LINK_CAPABILITY,
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
   ATTACHMENT_THUMBHASH_CAPABILITY,
+  AGENT_TURN_RETRY_CAPABILITY,
 ];
 
 function eventEncodingKey(capabilities: ReadonlySet<string>, options: { preserveSemanticTags?: boolean }): string {
@@ -4116,6 +4139,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "near-wallet-changed") return NEAR_WALLET_CAPABILITY;
   if (event.type === "browser-profiles-changed") return BROWSER_PROFILES_EVENTS_CAPABILITY;
   if (event.type === "host-turn-limits-changed") return HOST_TURN_LIMITS_EVENTS_CAPABILITY;
+  if (event.type === "provider-accounts-changed") return PROVIDER_ACCOUNTS_EVENTS_CAPABILITY;
   if (event.type === "library-folders-changed") return LIBRARY_FOLDERS_EVENTS_CAPABILITY;
   if (event.type === "dashboard-changed") return DASHBOARD_CAPABILITY;
   if (event.type === "usage-credits-changed") return USAGE_CREDITS_CAPABILITY;

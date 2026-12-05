@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { accessTokenLifetimeMs, isAccessToken } from "./access-tokens";
 import { type AccountAnalytics, createAccountAnalytics } from "./account-analytics";
 import { AccountAttribution } from "./account-attribution";
-import { accountLiveStore, withAccountLiveCredits } from "./account-live";
+import { signInListCache, signInNotice, withAccountLiveCredits } from "./account-live";
 import { adminTokenMatches } from "./admin-token";
 import { AgentMarketplace, AgentMarketplaceError } from "./agent-marketplace";
 import { AgentTemplates } from "./agent-templates";
@@ -70,13 +70,17 @@ import {
 import { Referrals } from "./referrals";
 import {
   deliverPendingRemoteAuthEvents,
+  HOST_TRUTH_UNAVAILABLE,
+  HOST_TRUTH_UNAVAILABLE_RETRY_AFTER_S,
   inRequestAuthEventLeases,
   notifyAccountProfileChanged,
   RemoteControlPlane,
   RemoteControlPlaneError,
+  remoteSessionEndPush,
   verifyRemoteServiceSignature,
 } from "./remote-control-plane";
 import { SessionCache } from "./session-cache";
+import { sessionStartTicketOn } from "./session-start-ticket";
 import { sessionTruth } from "./session-truth";
 import { SkillMarketplace, SkillMarketplaceError } from "./skill-marketplace";
 import { SlackAppError, SlackAppService } from "./slack-app";
@@ -128,6 +132,7 @@ function buildAuthService(bindings: WorkerBindings): AuthService {
     repository: new D1AuthRepository(bindings.DB, {
       sessionCache: new SessionCache(bindings.DB),
       sessionTruth: sessionTruth(bindings, schedule),
+      remoteSessionEnds: remoteSessionEndPush(bindings, schedule),
     }),
     accessTokenSecret: bindings.SITE_REPORT_HASH_SECRET,
     accessTokenLifetimeMs: accessTokenLifetimeMs(bindings.ACCESS_TOKEN_LIFETIME_MINUTES),
@@ -163,15 +168,12 @@ export function requestCompanySignIn(): CompanySignInService {
 export function requestExtensionSignIn(): ExtensionSignInService {
   const bindings = requireWorkerBindings(env);
   const allowances = sourceIpAllowances(bindings);
-  const live = accountLiveStore(bindings);
   return new ExtensionSignInService(bindings, {
     issueCode: (userId, input) => requestCompanySignIn().issueBrowserExtensionCode(userId, input),
     allowStartIp: allowances.signIn,
     allowPollIp: allowances.ticket,
-    notify: (userId) =>
-      Effect.sync(() => {
-        if (live) schedule(live.signInRequests(userId));
-      }),
+    notify: signInNotice(bindings, schedule),
+    listCache: signInListCache(bindings, schedule),
   });
 }
 
@@ -637,6 +639,10 @@ export function requestRemoteControlPlane(): RemoteControlPlane {
   return sharedRemoteControlPlane(requireWorkerBindings(env));
 }
 
+export function requestSessionStartTicketOn(): boolean {
+  return sessionStartTicketOn(requireWorkerBindings(env));
+}
+
 function lazyRemoteControlPlane(bindings: WorkerBindings): () => RemoteControlPlane {
   let remote: RemoteControlPlane | null = null;
   return () => {
@@ -699,8 +705,12 @@ export function verifyRemoteServiceRequest(request: Request, body: string) {
 }
 
 export function remoteControlPlaneErrorResponse(error: unknown): Response {
-  if (error instanceof RemoteControlPlaneError) return apiError(error.status, error.code, error.message);
-  return authErrorResponse(error);
+  if (!(error instanceof RemoteControlPlaneError)) return authErrorResponse(error);
+  const response = apiError(error.status, error.code, error.message);
+  if (error.code === HOST_TRUTH_UNAVAILABLE) {
+    response.headers.set("Retry-After", String(HOST_TRUTH_UNAVAILABLE_RETRY_AFTER_S));
+  }
+  return response;
 }
 
 export function githubRouteErrorResponse(error: unknown): Response {

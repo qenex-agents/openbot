@@ -13,6 +13,7 @@ import {
   pruneExpiredRateLimits,
   pruneExpiredRemoteSessions,
 } from "./auth-data-retention";
+import { flushBillingCopyCounts } from "./billing-copy";
 import { billingD1 } from "./billing-d1";
 import { tickBillingD1 } from "./billing-d1-copy";
 import { BillingSales } from "./billing-sales";
@@ -235,6 +236,7 @@ export function createWorkerHandler(
               retryPendingHostTruthSyncs(bindings, controller.scheduledTime).pipe(
                 Effect.andThen(sweepPendingHostTruth(bindings, controller.scheduledTime)),
                 Effect.andThen(flushTicketTruthCounts(bindings, controller.scheduledTime)),
+                Effect.andThen(flushBillingCopyCounts(bindings, controller.scheduledTime)),
               ),
             ),
           ),
@@ -318,6 +320,7 @@ export function createWorkerHandler(
 
 type SessionTruthBindingKey =
   | "SESSION_TRUTH_MODE"
+  | "SESSION_TRUTH_SOURCE"
   | "SESSION_TRUTH_COMPARE_SAMPLE"
   | "SESSION_TRUTH_SWEEP_USERS"
   | "TRUTH_COUNTERS"

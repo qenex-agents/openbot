@@ -1,7 +1,8 @@
 # Host truth shadow copy
 
 Step 5.3, item 1: the `HostState` object keeps a copy of the host truth (host credential,
-memberships, open remote sessions). D1 stays the truth in every mode. In the modes `shadow` and
+memberships, open remote sessions). D1 stays the truth in every mode, except in the object
+source (see [Object source](#object-source)), which is off in production. In the modes `shadow` and
 `compare` the object copy is only measured. The mode `read` lets the copy answer host credential
 checks; see [Read mode](#read-mode). Production went to `read` on 2026-12-05 after 2 full days with 0
 `compare.host.*` rows (2026-12-03 and 2026-12-04), and went back to `compare` on the same day: see
@@ -28,7 +29,8 @@ in preview and test.
 
 `HOST_TRUTH_SAMPLE` (production `"100"`) and `HOST_TRUTH_SWEEP` (production `"200"`, at most 200)
 are read only when the mode is not `off`. `HOST_TRUTH_READ_WAIT_MS` (default 150, at most 5000,
-production `"50"`) is read only in `read`.
+production `"50"`) is read only in `read`. `HOST_TRUTH_SYNC_LIMIT_MS` (default 20000, at most
+25000, not set in production) is the time limit of one background sync lane.
 
 ## Sync after a write
 
@@ -69,6 +71,49 @@ rows.
 
 The copy is not critical state: D1 is the truth, and the sweep and each sampled compare can repair
 the copy. For this reason the Worker uses the D1 outbox and not a Queue or an object alarm.
+
+### Background sync lane
+
+A sync that does not run inline goes to the lane of its isolate (`syncTogether`). The lane adds the
+hosts to a waiting set. One runner takes the set in rounds: at most 3 rounds, and a new round starts
+only in the first 10 s. When the round or time limit is reached, the runner sends the hosts that
+still wait to the outbox (`sync.deferred`).
+
+The runner runs in `waitUntil`, which the platform cancels 30 s after the response. A cancelled round
+loses its hosts: they are no longer in the waiting set, and no outbox row has them. For this reason:
+
+- Each round has a time limit, so the runner stops at `HOST_TRUTH_SYNC_LIMIT_MS` (20 s). A round
+  that is not done at the limit sends all of its hosts to the outbox (`sync.timeout`). A host that
+  the round already synced gets one more sync from the retry, which writes no row when the copy is
+  current.
+- After the last round, the runner stops before it sends the hosts that still wait to the outbox.
+  A host that is added during that write starts a new runner, so it does not stay in the set
+  without a runner. After the round limit, the runner writes one outbox batch, not one for each
+  new host.
+- A caller that finds a runner older than 30 s starts a new runner and counts `sync.stale-lane`.
+  This shows a runner that the platform cancelled.
+
+Hosts that wait when the isolate is evicted are still lost. The sweep repairs them.
+
+#### Cause of the `repair.*` and `compare.session.missing` counts (2026-12-05)
+
+Before the time limit, a round had no limit: each chunk of 50 hosts did one D1 read and calls to at
+most 6 objects at the same time, each with a 5 s limit. When the objects were slow, a round took
+more than 30 s, and the platform cancelled it with no count. Read-only production counters:
+
+| Day (UTC) | `repair.host.signal_home` | `compare.session.missing` | `sync.failed` | `check.failed` |
+| --- | --- | --- | --- | --- |
+| 2026-12-02 | 1921 | 8 | not counted | not counted |
+| 2026-12-03 | 2829 | 46 | 644 | 177 |
+| 2026-12-04 | 3807 | 3 | 946 | 134 |
+| 2026-12-05 to 15:17 | 35 | 0 | 12 | not counted |
+
+The repairs follow the object failures. `signal_home` is the host field that changes most often:
+D1 ran about 109,000 Signal home updates in the 24 h before 2026-12-05 15:30 UTC
+(`wrangler d1 insights`), and each one syncs through the lane. A lost
+start-session sync gives `compare.session.missing` when the session is more than 60 s old at the
+next sampled start. The E2E case "lane cut" shows the loss: with the old lane, a cut round left all
+8 hosts with no copy and no outbox row.
 
 ## Read mode
 
@@ -199,6 +244,8 @@ SELECT cursor, passes, updated_at FROM host_truth_sweep;
 | `refused.<field>` | A sync after a write was refused because the copy has a newer bookmark, and the copy has a different value. The Worker reads the host again and syncs once more. |
 | `misordered.<field>` | The second sync was also refused with a different value. The copy keeps a value that D1 no longer has, so the bookmark order is wrong. |
 | `sync.failed`, `check.failed`, `check.unconfirmed` | An object call failed during a sync or a compare. |
+| `sync.deferred`, `sync.timeout` | Hosts that the lane sent to the outbox after its round limit, or after a round ran past its time limit. |
+| `sync.stale-lane` | A caller found a lane runner older than 30 s, so the platform cancelled that runner. |
 | `outbox.failed`, `outbox.repaired`, `outbox.dropped` | Result of the outbox retry. |
 
 The object also keeps its own counts in `truth_difference`. `truthCopy()` returns them.
@@ -235,6 +282,7 @@ The truth tables use `WITHOUT ROWID`, so a row with a text primary key writes 1 
 | Session start | 1 |
 | Session start with an open session | 0 |
 | Session ticket, host ticket, reconnect, route (reads) | 0 |
+| Host socket close and reconnect within 3 s (KV writes counted) | 0 |
 | Session end | 1 |
 | Membership removed with an open session | 2 |
 | Session ended by the sign-out trigger, copied by the event delivery | 1 |
@@ -246,7 +294,8 @@ The truth tables use `WITHOUT ROWID`, so a row with a text primary key writes 1 
 | Read mode: first stale mark (mark table 2, mark 1) | 3 |
 
 D1 writes: 0 on each normal action. 1 counter upsert for each compare that finds a difference. 1
-outbox insert (and 1 counter upsert in the same batch) only when an object call fails.
+outbox insert (and 1 counter upsert in the same batch) only when an object call fails, or when a
+lane round is deferred or runs past its time limit. 1 counter upsert for each stale lane.
 
 ## Ticket truth
 
@@ -316,6 +365,130 @@ Measured in the E2E (local workerd): a valid session ticket makes 0 D1 statement
 replica statement in `off`. A start of a known session makes 0 D1 statements in `read` and 1 to 3 in
 `off`.
 
+## Object source
+
+Plan item B1. `HOST_TRUTH_SOURCE` (`d1`, `drain`, `object`) makes HostState the source of truth for
+the open remote sessions of its host. It is `d1` in production, `env.preview` and `env.test`. The
+object source is on only when the value is `object` or `drain`, `HOST_TRUTH_MODE` and
+`TICKET_TRUTH_MODE` are both `read`, and `HOST_STATE` is bound. Code:
+`apps/auth-api/src/server/host-truth-source.ts` (Worker side), `host-truth-outbox.ts` (D1 copy),
+`truth-answer-cache.ts` (cached answers) and `host-state-object.ts` (alarm). E2E:
+`apps/auth-api/scripts/host-truth-source-e2e.ts` (`bun run test:host-truth-source`).
+
+### Data that the object owns
+
+| Data | Write | Read in the object source |
+| --- | --- | --- |
+| Open remote sessions (start, end) | HostState first (`startTruthSession`, `endTruthSession`), in one SQLite transaction with an outbox row. | HostState only. |
+| Host credential (`auth_epoch`, token hash, device key, Signal home) | D1 first, then the inline sync, as in `read`. | HostState only. |
+| Memberships and roles | D1 first, then the inline sync, as in `read`. | HostState only. |
+| Accounts and sign-ins (`users`, `auth_sessions`) | D1 (account data). | D1 replica, then primary. |
+
+The host name, logo and other display columns stay in D1. `authenticateHost` reads them from the
+replica after the object accepted the credential.
+
+### Outbox format
+
+Table `truth_outbox` in HostState, created on first use: `session_id` (primary key), `host_id`,
+`user_id`, `membership_id`, `auth_session_hash`, `started_at`, `expires_at`, `ended_at`,
+`queued_at`, `version`. A start adds a row with `ended_at` null. An end sets `ended_at` and adds 1 to
+`version`. Table `truth_flush` keeps the time of the last copy. A new session writes 2 object rows
+(the session and the outbox row); a start that finds the open session writes 0.
+
+### Copy to D1
+
+The alarm copies the outbox at `max(oldest queued_at, last copy) + 5 min`: at most one copy for each
+host in 5 min. One copy is one D1 batch of statements of up to 100 rows each (`COPY_SESSIONS`), at
+most 1,000 rows. A session start or end makes no D1 write.
+
+- **Ordering.** The batch writes ended rows before open rows, then by queue order.
+- **Idempotency.** The copy is an upsert on `session_id`. `ended_at` only goes from null to a time
+  (`coalesce`), so a second copy of the same row changes nothing. After the batch commits, the
+  object deletes only the rows whose `(session_id, version)` it copied. An end that arrives during
+  the copy has a new version and stays for the next copy.
+- **Divergence.** D1 does not copy a row whose membership or user is not in D1. It ends an open row
+  whose sign-in is not valid in D1, whose membership is not active in D1, or that has another open
+  session of the same user and sign-in.
+  The copy reads the result (`RETURNING`), and marks the object stale when an open row did not stay
+  open. The next read syncs the object from D1.
+- **Failure.** A failed batch leaves the rows in the outbox. The retry uses exponential backoff with
+  jitter (30 s to 30 min, 8 tries, then 60 min). The retry count is kept in memory.
+- **End events.** The same batch adds one `remote-session-ended` event to `remote_auth_events`
+  for each open outbox row that D1 did not keep open (`END_EVENTS`). The trigger of migration 0018
+  sees only the rows that are in D1 when the revoke runs, so a session that was only in the object
+  gets its event from the copy. A copy that commits but is not deleted from the outbox can send a
+  second event for the same session.
+- **Pushed end events.** With `AUTH_EVENT_PUSH` `on`, an end on the object source
+  (`#endObjectSession`) does not insert a `remote_auth_events` row. The Worker sends the event to
+  each Signal home and writes a row only for a home that did not store it. The host truth sync of
+  the host runs before the push. See [Auth event push](auth-event-push.md).
+- **Copy before a revoke.** A member removal, an owner transfer and a host delete copy the host's
+  outbox (`flushTruth`) before their D1 batch, so that their statements and the trigger see every
+  session.
+- **Sync.** A D1 snapshot does not remove or change a session that is in the outbox.
+- **Sync after a copy.** The copy batch runs in a D1 session (`first-primary`), and the object keeps
+  the bookmark of the batch in memory. A snapshot with an older bookmark does not change the
+  sessions of the object, because its D1 read can miss the copied rows. A snapshot with the same or a
+  newer bookmark is applied in full, also when it comes less than 2 s after the copy. Thus the sync
+  after a member removal, which always runs just after the copy, ends the sessions of the removed
+  member at once. A snapshot does not set the stale mark. Only when the object does not know the
+  bookmark (after an eviction, or when D1 gives no bookmark) does it use the time order: a snapshot
+  read less than 2 s after the copy does not change the sessions.
+
+The alarm slot is shared with the host presence alarm. The object keeps the presence due time in
+memory only, so that a host disconnect and reconnect write 0 rows, KV included. The alarm is set to
+the earlier of the two times. After an eviction the object does not know the presence time: an
+alarm that is at most 3 s ahead counts as a presence alarm, and an outbox alarm that runs with no
+host socket sets the presence check again for 3 s later.
+
+### Reads when the object does not answer
+
+Each object call stops after 2 s. For `unsynced` and `stale` the Worker syncs the host inline and
+asks once more. When the object does not answer, the Worker uses the last answer for the same host
+or session in this location, when it is at most 60 s old. Else it refuses with 503
+`host_truth_unavailable` and `Retry-After: 5`. The Worker never reads the D1 copy of a session in
+the object source.
+
+The cached answers stay in the isolate (up to 10,000) and in the Cache API (`truth-answers`, 60 s).
+The object source does not use the [local answer cache](#local-answer-cache) (`truth-local-cache.ts`).
+That cache is on only with `TRUTH_LOCAL_CACHE` `on`, so the outage fallback would stop when it is
+off. It has no isolate copy, so each object answer would add a Cache API write. Its `host:` key
+already holds another value in `read` mode.
+
+### Session lookup for a ticket
+
+The session ticket request has no host ID. The Worker first reads the session directory of its
+location. On a miss, one D1 statement reads the host of the session in `remote_sessions` and the
+hosts of the active memberships of the caller (index `remote_memberships(user_id, status)`): first
+the replica, then the primary, as before. When D1 has the session, the Worker asks only that host.
+Else the session can be in the outbox of an object in another location: the Worker asks the object
+of each of the caller's hosts, at most 6 at the same time. The first `valid` answer decides, and the
+Worker writes the host in the directory, so this location asks only that object for the next ticket.
+When no object answers `valid` and one of them does not answer, the Worker uses the cached-answer rule
+above, else it refuses with 503 `host_truth_unavailable`. A caller with many hosts makes one object
+call for each host on the first ticket in a location.
+
+### Readers of the D1 copy
+
+Admin pages, crons, member lists and other D1 readers see a session start or end up to 5 min late,
+or later while a copy fails. The D1 writers that end sessions (member removal, sign-out of all
+sessions, the revoke trigger) stay on D1 and reach the object through the inline sync.
+
+### Switch and rollback
+
+1. Before the switch: `HOST_TRUTH_MODE` and `TICKET_TRUTH_MODE` are `read`, the sweep has backfilled
+   every host, and the compare counters show no difference. A host that is `unsynced` at the switch
+   syncs from D1 inline on its first read.
+2. Switch: set `HOST_TRUTH_SOURCE` to `object`.
+3. Rollback, step 1: set `drain`. The Worker still uses the object, and the gap is 0: each write and
+   each read schedules the copy at once. A host with no request copies at its alarm, at most 5 min
+   later.
+4. Rollback, step 2: after more than 5 min, plus the retry time if copies failed, set `d1`. In `d1`
+   an outbox that is not empty still copies at its next alarm.
+
+The E2E shows each step: 0 D1 writes for a start, the alarm copy, the cached answer and the 503, and
+`drain` then `d1`.
+
 ## Known gaps
 
 - A user delete has no Worker path. The member cascade is repaired by the sweep or by a compare. The
@@ -343,3 +516,17 @@ replica statement in `off`. A start of a known session makes 0 D1 statements in 
   or failed Signal home, and the HostState credential copy already answers this route.
 - Ticket truth: the AccountLive socket ticket stays on D1, so that an object never calls itself.
 - Ticket truth: a new session still needs one D1 primary read and one batch write.
+- Object source: when the object does not answer, a cached answer can accept a revoked credential,
+  membership or session for up to 60 s in that location.
+- Object source: a sign-in revoke (sign-out of all sessions, the revoke of one sign-in) does not
+  know the hosts. A session that is only in the object gets its `remote-session-ended` event at the
+  next copy, up to 5 min after the session start, or later while a copy fails.
+- Object source with `AUTH_EVENT_PUSH` `on`: an isolate that stops after the object end and before
+  the push loses the event. See [Auth event push](auth-event-push.md#known-gaps).
+- Object source: an end of a session that another location started, and that is not copied yet,
+  can find no host for the session ID. The end then does nothing; the session stays bound to its
+  sign-in.
+- Object source: a copy that finds a divergence sets the stale mark. A snapshot clears it only when
+  it was read more than 2 s after the mark. For these 2 s, a read gets the cached answer or a 503.
+- Object source: on a ticket lookup, when no object answers `valid` and one object of the caller's
+  hosts does not answer, the caller gets a retryable 503, also when the session is not valid.
