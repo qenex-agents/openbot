@@ -484,6 +484,7 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSanJose2": "San Jose 2",
   "mobile.server.settings.signalHomePlaceSydney": "Sydney",
   "mobile.server.settings.signalHomePlaceSingapore": "Singapore",
+  "mobile.server.settings.signalHomePlaceTokyo": "Tokyo",
   "mobile.server.settings.voiceModelDescription":
     "Gli agenti su questo server usano questo modello per trascrivere l’audio dei video senza sottotitoli.",
   "mobile.server.settings.voiceModelLoading": "Caricamento del riconoscimento vocale…",
@@ -1063,6 +1064,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.allowWork": "Consenti di dare compiti",
   "mobile.server.connectors.whatsapp.readOnlyDetail":
     "Sola lettura: gli agenti possono leggere questa chat e OpenBot non vi scrive mai.",
+  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Ogni messaggio",
+  "mobile.server.connectors.whatsapp.answerEveryMessage": "Rispondi a ogni messaggio",
+  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Rispondi solo alle menzioni",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Ogni messaggio: l'agente legge ogni messaggio di questo gruppo e risponde solo quando un messaggio è per lui.",
   "mobile.server.connectors.whatsapp.addContact": "Aggiungi contatto",
   "mobile.server.connectors.whatsapp.addGroup": "Aggiungi gruppo",
   "mobile.server.connectors.whatsapp.contactTitle": "Aggiungi un contatto",
@@ -1246,13 +1252,16 @@ export const messages = {
     "Impossibile caricare la durata della cache dei prompt di questo server.",
   "mobile.server.providers.cacheExpiryCompaction": "Compatta prima della scadenza della cache",
   "mobile.server.providers.cacheExpiryCompactionHint":
-    "Quando una chat con 200K o più token di contesto è inattiva con una cache di 1 ora, l’agente compatta il contesto prima della scadenza della cache. Così il messaggio successivo non rilegge tutto il contesto senza cache.",
+    "Quando una chat con 100K o più token di contesto è inattiva con una cache di 1 ora, l’agente compatta il contesto prima della scadenza della cache. Così il messaggio successivo non rilegge tutto il contesto senza cache.",
   "mobile.server.providers.cacheExpiryCompactionLoadFailed":
     "Impossibile caricare l’impostazione di compattazione di questo server.",
   "mobile.server.providers.compactWindow": "Compatta le chat a",
   "mobile.server.providers.compactWindowHint":
     "Claude Code riassume i turni più vecchi di una chat quando la chat raggiunge questa dimensione. Più basso mantiene i turni rapidi ed economici. Più alto conserva più dettagli. Un modello con una finestra più piccola compatta al proprio limite.",
+  "mobile.server.providers.compactWindowOpenBotHint":
+    "OpenBot riassume i turni più vecchi di una chat quando la chat raggiunge questa dimensione. Più basso mantiene i turni rapidi ed economici. Più alto conserva più dettagli. Un modello con una finestra più piccola compatta al proprio limite.",
   "mobile.server.providers.compactWindowDefault": "Predefinito di Claude Code",
+  "mobile.server.providers.compactWindowModelLimit": "Limite del modello",
   "mobile.server.providers.compactWindowTokens": "{size} token",
   "mobile.server.providers.compactWindowLoadFailed":
     "Impossibile caricare la dimensione di compattazione di questo server.",

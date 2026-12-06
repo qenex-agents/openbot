@@ -490,6 +490,7 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSanJose2": "San Jose 2",
   "mobile.server.settings.signalHomePlaceSydney": "Sydney",
   "mobile.server.settings.signalHomePlaceSingapore": "Singapore",
+  "mobile.server.settings.signalHomePlaceTokyo": "Tokio",
   "mobile.server.settings.voiceModelDescription":
     "Agents op deze server gebruiken dit model om het geluid van video’s zonder ondertiteling uit te schrijven.",
   "mobile.server.settings.voiceModelLoading": "Spraakherkenning laden…",
@@ -1038,6 +1039,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.allowWork": "Taken laten geven",
   "mobile.server.connectors.whatsapp.readOnlyDetail":
     "Alleen lezen: agents kunnen deze chat lezen en OpenBot schrijft er nooit in.",
+  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Elk bericht",
+  "mobile.server.connectors.whatsapp.answerEveryMessage": "Op elk bericht antwoorden",
+  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Alleen op vermeldingen antwoorden",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Elk bericht: de agent leest elk bericht in deze groep en antwoordt alleen als een bericht voor hem is.",
   "mobile.server.connectors.whatsapp.addContact": "Contact toevoegen",
   "mobile.server.connectors.whatsapp.addGroup": "Groep toevoegen",
   "mobile.server.connectors.whatsapp.contactTitle": "Voeg een contact toe",
@@ -1218,13 +1224,16 @@ export const messages = {
   "mobile.server.providers.promptCacheLoadFailed": "Kan de promptcachetijd van deze server niet laden.",
   "mobile.server.providers.cacheExpiryCompaction": "Comprimeren voordat de cache verloopt",
   "mobile.server.providers.cacheExpiryCompactionHint":
-    "Als een chat met 200K of meer tokens context inactief is met een cache van 1 uur, comprimeert de agent de context voordat de cache verloopt. Dan leest het volgende bericht niet de hele context opnieuw zonder cache.",
+    "Als een chat met 100K of meer tokens context inactief is met een cache van 1 uur, comprimeert de agent de context voordat de cache verloopt. Dan leest het volgende bericht niet de hele context opnieuw zonder cache.",
   "mobile.server.providers.cacheExpiryCompactionLoadFailed":
     "De compressie-instelling van deze server kon niet worden geladen.",
   "mobile.server.providers.compactWindow": "Chats comprimeren bij",
   "mobile.server.providers.compactWindowHint":
     "Claude Code vat de oudere beurten van een chat samen wanneer de chat deze grootte bereikt. Lager houdt beurten snel en goedkoop. Hoger bewaart meer details. Een model met een kleiner venster comprimeert bij zijn eigen limiet.",
+  "mobile.server.providers.compactWindowOpenBotHint":
+    "OpenBot vat de oudere beurten van een chat samen wanneer de chat deze grootte bereikt. Lager houdt beurten snel en goedkoop. Hoger bewaart meer details. Een model met een kleiner venster comprimeert bij zijn eigen limiet.",
   "mobile.server.providers.compactWindowDefault": "Standaard van Claude Code",
+  "mobile.server.providers.compactWindowModelLimit": "Modellimiet",
   "mobile.server.providers.compactWindowTokens": "{size} tokens",
   "mobile.server.providers.compactWindowLoadFailed": "Kan de compressiegrootte van deze server niet laden.",
   "mobile.server.environment.row": "Variabelen",

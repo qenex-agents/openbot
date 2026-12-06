@@ -494,6 +494,7 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSanJose2": "San José 2",
   "mobile.server.settings.signalHomePlaceSydney": "Sydney",
   "mobile.server.settings.signalHomePlaceSingapore": "Singapour",
+  "mobile.server.settings.signalHomePlaceTokyo": "Tokyo",
   "mobile.server.settings.voiceModelDescription":
     "Les agents de ce serveur utilisent ce modèle pour transcrire le son des vidéos sans sous-titres.",
   "mobile.server.settings.voiceModelLoading": "Chargement de la reconnaissance vocale…",
@@ -1076,6 +1077,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.allowWork": "Autoriser à confier du travail",
   "mobile.server.connectors.whatsapp.readOnlyDetail":
     "Lecture seule : les agents peuvent lire ce chat, et OpenBot n'y écrit jamais.",
+  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Chaque message",
+  "mobile.server.connectors.whatsapp.answerEveryMessage": "Répondre à chaque message",
+  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Répondre seulement aux mentions",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Chaque message : l'agent lit chaque message de ce groupe et répond seulement quand un message lui est destiné.",
   "mobile.server.connectors.whatsapp.addContact": "Ajouter un contact",
   "mobile.server.connectors.whatsapp.addGroup": "Ajouter un groupe",
   "mobile.server.connectors.whatsapp.contactTitle": "Ajouter un contact",
@@ -1258,13 +1264,16 @@ export const messages = {
   "mobile.server.providers.promptCacheLoadFailed": "Impossible de charger la durée du cache des prompts de ce serveur.",
   "mobile.server.providers.cacheExpiryCompaction": "Compacter avant l’expiration du cache",
   "mobile.server.providers.cacheExpiryCompactionHint":
-    "Quand une discussion avec 200K jetons de contexte ou plus est inactive avec un cache d’1 heure, l’agent compacte le contexte avant l’expiration du cache. Le message suivant ne relit alors pas tout le contexte sans cache.",
+    "Quand une discussion avec 100K jetons de contexte ou plus est inactive avec un cache d’1 heure, l’agent compacte le contexte avant l’expiration du cache. Le message suivant ne relit alors pas tout le contexte sans cache.",
   "mobile.server.providers.cacheExpiryCompactionLoadFailed":
     "Impossible de charger le réglage de compactage de ce serveur.",
   "mobile.server.providers.compactWindow": "Compacter les chats à",
   "mobile.server.providers.compactWindowHint":
     "Claude Code résume les anciens tours d’un chat quand le chat atteint cette taille. Plus bas garde des tours rapides et économiques. Plus haut garde plus de détails. Un modèle avec une fenêtre plus petite compacte à sa propre limite.",
+  "mobile.server.providers.compactWindowOpenBotHint":
+    "OpenBot résume les anciens tours d’un chat quand le chat atteint cette taille. Plus bas garde des tours rapides et économiques. Plus haut garde plus de détails. Un modèle avec une fenêtre plus petite compacte à sa propre limite.",
   "mobile.server.providers.compactWindowDefault": "Défaut de Claude Code",
+  "mobile.server.providers.compactWindowModelLimit": "Limite du modèle",
   "mobile.server.providers.compactWindowTokens": "{size} jetons",
   "mobile.server.providers.compactWindowLoadFailed": "Impossible de charger la taille de compactage de ce serveur.",
   "mobile.server.environment.row": "Variables",

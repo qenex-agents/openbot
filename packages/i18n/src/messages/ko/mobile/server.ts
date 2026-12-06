@@ -470,6 +470,7 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSanJose2": "산호세 2",
   "mobile.server.settings.signalHomePlaceSydney": "시드니",
   "mobile.server.settings.signalHomePlaceSingapore": "싱가포르",
+  "mobile.server.settings.signalHomePlaceTokyo": "도쿄",
   "mobile.server.settings.voiceModelDescription":
     "이 서버의 에이전트는 자막이 없는 동영상의 소리를 이 모델로 받아 적어요.",
   "mobile.server.settings.voiceModelLoading": "음성 인식을 불러오는 중…",
@@ -1014,6 +1015,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.allowWork": "작업 요청 허용",
   "mobile.server.connectors.whatsapp.readOnlyDetail":
     "읽기 전용: 에이전트는 이 채팅을 읽을 수 있지만 OpenBot은 여기에 절대 쓰지 않습니다.",
+  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · 모든 메시지",
+  "mobile.server.connectors.whatsapp.answerEveryMessage": "모든 메시지에 답하기",
+  "mobile.server.connectors.whatsapp.answerMentionsOnly": "멘션에만 답하기",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "모든 메시지: 에이전트가 이 그룹의 모든 메시지를 읽고, 자신에게 온 메시지에만 답합니다.",
   "mobile.server.connectors.whatsapp.addContact": "연락처 추가",
   "mobile.server.connectors.whatsapp.addGroup": "그룹 추가",
   "mobile.server.connectors.whatsapp.contactTitle": "연락처 추가",
@@ -1193,12 +1199,15 @@ export const messages = {
   "mobile.server.providers.promptCacheLoadFailed": "이 서버의 프롬프트 캐시 시간을 불러올 수 없습니다.",
   "mobile.server.providers.cacheExpiryCompaction": "캐시가 만료되기 전에 압축",
   "mobile.server.providers.cacheExpiryCompactionHint":
-    "컨텍스트가 20만 토큰 이상인 채팅이 1시간 캐시로 유휴 상태이면, 에이전트가 캐시가 만료되기 전에 컨텍스트를 압축해요. 그러면 다음 메시지가 캐시 없이 전체 컨텍스트를 다시 읽지 않아요.",
+    "컨텍스트가 10만 토큰 이상인 채팅이 1시간 캐시로 유휴 상태이면, 에이전트가 캐시가 만료되기 전에 컨텍스트를 압축해요. 그러면 다음 메시지가 캐시 없이 전체 컨텍스트를 다시 읽지 않아요.",
   "mobile.server.providers.cacheExpiryCompactionLoadFailed": "이 서버의 압축 설정을 불러올 수 없어요.",
   "mobile.server.providers.compactWindow": "채팅 압축 크기",
   "mobile.server.providers.compactWindowHint":
     "채팅이 이 크기에 도달하면 Claude Code가 이전 턴을 요약해요. 낮으면 턴이 빠르고 저렴해요. 높으면 더 많은 세부 정보가 남아요. 창이 더 작은 모델은 자체 한도에서 압축해요.",
+  "mobile.server.providers.compactWindowOpenBotHint":
+    "채팅이 이 크기에 도달하면 OpenBot가 이전 턴을 요약해요. 낮으면 턴이 빠르고 저렴해요. 높으면 더 많은 세부 정보가 남아요. 창이 더 작은 모델은 자체 한도에서 압축해요.",
   "mobile.server.providers.compactWindowDefault": "Claude Code 기본값",
+  "mobile.server.providers.compactWindowModelLimit": "모델 한도",
   "mobile.server.providers.compactWindowTokens": "토큰 {size}",
   "mobile.server.providers.compactWindowLoadFailed": "이 서버의 압축 크기를 불러올 수 없었어요.",
   "mobile.server.environment.row": "변수",

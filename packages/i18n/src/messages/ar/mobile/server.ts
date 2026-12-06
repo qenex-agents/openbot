@@ -566,6 +566,7 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSanJose2": "سان خوسيه 2",
   "mobile.server.settings.signalHomePlaceSydney": "سيدني",
   "mobile.server.settings.signalHomePlaceSingapore": "سنغافورة",
+  "mobile.server.settings.signalHomePlaceTokyo": "طوكيو",
   "mobile.server.settings.voiceModelDescription":
     "يستخدم الوكلاء على هذا الخادم هذا النموذج لتفريغ صوت مقاطع الفيديو التي لا تحتوي على ترجمة نصية.",
   "mobile.server.settings.voiceModelLoading": "جارٍ تحميل التعرّف على الكلام…",
@@ -1356,6 +1357,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.allowWork": "اسمح له بإسناد العمل",
   "mobile.server.connectors.whatsapp.readOnlyDetail":
     "للقراءة فقط: يمكن للوكلاء قراءة هذه المحادثة، ولا يكتب OpenBot فيها أبدًا.",
+  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · كل رسالة",
+  "mobile.server.connectors.whatsapp.answerEveryMessage": "الرد على كل رسالة",
+  "mobile.server.connectors.whatsapp.answerMentionsOnly": "الرد على الإشارات فقط",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "كل رسالة: يقرأ الوكيل كل رسالة في هذه المجموعة، ويرد فقط عندما تكون الرسالة موجهة إليه.",
   "mobile.server.connectors.whatsapp.addContact": "إضافة جهة اتصال",
   "mobile.server.connectors.whatsapp.addGroup": "إضافة مجموعة",
   "mobile.server.connectors.whatsapp.contactTitle": "إضافة جهة اتصال",
@@ -1553,12 +1559,15 @@ export const messages = {
   "mobile.server.providers.promptCacheLoadFailed": "تعذّر تحميل مدة ذاكرة التخزين المؤقت للمطالبات لهذا الخادم.",
   "mobile.server.providers.cacheExpiryCompaction": "الضغط قبل انتهاء ذاكرة التخزين المؤقت",
   "mobile.server.providers.cacheExpiryCompactionHint":
-    "عندما تكون محادثة ذات سياق من 200 ألف رمز أو أكثر خاملة مع ذاكرة تخزين مؤقت لمدة ساعة، يضغط الوكيل السياق قبل انتهاء ذاكرة التخزين المؤقت. عندها لا تقرأ الرسالة التالية السياق الكامل مرة أخرى بدون ذاكرة تخزين مؤقت.",
+    "عندما تكون محادثة ذات سياق من 100 ألف رمز أو أكثر خاملة مع ذاكرة تخزين مؤقت لمدة ساعة، يضغط الوكيل السياق قبل انتهاء ذاكرة التخزين المؤقت. عندها لا تقرأ الرسالة التالية السياق الكامل مرة أخرى بدون ذاكرة تخزين مؤقت.",
   "mobile.server.providers.cacheExpiryCompactionLoadFailed": "تعذّر تحميل إعداد الضغط لهذا الخادم.",
   "mobile.server.providers.compactWindow": "ضغط المحادثات عند",
   "mobile.server.providers.compactWindowHint":
     "يلخّص Claude Code الأدوار الأقدم في المحادثة عندما تصل إلى هذا الحجم. القيمة الأقل تبقي الأدوار سريعة ورخيصة. القيمة الأعلى تحتفظ بتفاصيل أكثر. النموذج ذو النافذة الأصغر يضغط عند حده الخاص.",
+  "mobile.server.providers.compactWindowOpenBotHint":
+    "يلخّص OpenBot الأدوار الأقدم في المحادثة عندما تصل إلى هذا الحجم. القيمة الأقل تبقي الأدوار سريعة ورخيصة. القيمة الأعلى تحتفظ بتفاصيل أكثر. النموذج ذو النافذة الأصغر يضغط عند حده الخاص.",
   "mobile.server.providers.compactWindowDefault": "الافتراضي في Claude Code",
+  "mobile.server.providers.compactWindowModelLimit": "حد النموذج",
   "mobile.server.providers.compactWindowTokens": "{size} رمز",
   "mobile.server.providers.compactWindowLoadFailed": "تعذّر تحميل حجم الضغط لهذا الخادم.",
   "mobile.server.environment.row": "المتغيرات",

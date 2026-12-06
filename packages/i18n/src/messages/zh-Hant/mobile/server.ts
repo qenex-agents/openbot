@@ -462,6 +462,7 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSanJose2": "聖何塞 2",
   "mobile.server.settings.signalHomePlaceSydney": "悉尼",
   "mobile.server.settings.signalHomePlaceSingapore": "新加坡",
+  "mobile.server.settings.signalHomePlaceTokyo": "東京",
   "mobile.server.settings.voiceModelDescription": "此伺服器上的助手使用此模型轉寫沒有字幕的影片中的聲音。",
   "mobile.server.settings.voiceModelLoading": "正在載入語音識別…",
   "mobile.server.settings.voiceModelLoadFailed": "無法載入伺服器的語音識別模型。",
@@ -951,6 +952,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.makeReadOnly": "設為只讀",
   "mobile.server.connectors.whatsapp.allowWork": "允許分配工作",
   "mobile.server.connectors.whatsapp.readOnlyDetail": "只讀：智慧體可以讀取此聊天，OpenBot 從不在其中發訊息。",
+  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · 每條訊息",
+  "mobile.server.connectors.whatsapp.answerEveryMessage": "回覆每條訊息",
+  "mobile.server.connectors.whatsapp.answerMentionsOnly": "僅回覆提及",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "每條訊息：智慧體讀取此群組中的每條訊息，只在訊息是給它的時候回覆。",
   "mobile.server.connectors.whatsapp.addContact": "新增聯絡人",
   "mobile.server.connectors.whatsapp.addGroup": "新增群組",
   "mobile.server.connectors.whatsapp.contactTitle": "新增聯絡人",
@@ -1121,12 +1127,15 @@ export const messages = {
   "mobile.server.providers.promptCacheLoadFailed": "無法載入此伺服器的提示快取時長。",
   "mobile.server.providers.cacheExpiryCompaction": "在快取過期前壓縮",
   "mobile.server.providers.cacheExpiryCompactionHint":
-    "當上下文達到 20 萬個令牌或更多的聊天在 1 小時快取下處於空閒狀態時，智慧體會在快取過期前壓縮上下文。這樣下一條訊息就不會在沒有快取的情況下重新讀取完整上下文。",
+    "當上下文達到 10 萬個令牌或更多的聊天在 1 小時快取下處於空閒狀態時，智慧體會在快取過期前壓縮上下文。這樣下一條訊息就不會在沒有快取的情況下重新讀取完整上下文。",
   "mobile.server.providers.cacheExpiryCompactionLoadFailed": "無法載入此伺服器的壓縮設定。",
   "mobile.server.providers.compactWindow": "壓縮聊天的大小",
   "mobile.server.providers.compactWindowHint":
     "當聊天達到此大小時，Claude Code 會總結較早的輪次。較低可使輪次更快、更便宜。較高會保留更多細節。視窗較小的模型會在其自身上限處壓縮。",
+  "mobile.server.providers.compactWindowOpenBotHint":
+    "當聊天達到此大小時，OpenBot 會總結較早的輪次。較低可使輪次更快、更便宜。較高會保留更多細節。視窗較小的模型會在其自身上限處壓縮。",
   "mobile.server.providers.compactWindowDefault": "Claude Code 預設",
+  "mobile.server.providers.compactWindowModelLimit": "模型上限",
   "mobile.server.providers.compactWindowTokens": "{size} 個 token",
   "mobile.server.providers.compactWindowLoadFailed": "無法載入該伺服器的壓縮大小。",
   "mobile.server.environment.row": "變數",
