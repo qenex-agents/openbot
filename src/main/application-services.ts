@@ -155,7 +155,7 @@ import { centralAuthApiUrl, createCentralAuthManager, safeStorageCipher } from "
 import { type AcpRegistry, createAcpRegistry } from "./acp-registry";
 import { AGENT_ACCESS_FILE, AgentAccessStore } from "./agent-access-store";
 import { type AgentAdminSettingsService, createAgentAdminSettings } from "./agent-admin-settings";
-import { checkDatabaseIntegrityInHost, spawnAgentDatabaseHost } from "./agent-database-host-process";
+import { checkDatabaseIntegrityOffMainThread, spawnAgentDatabaseHost } from "./agent-database-host-process";
 import {
   type AgentDefaultsPreferenceStore,
   createAgentDefaultsPreferenceStore,
@@ -262,6 +262,7 @@ import { CUSTOM_AGENTS_FILE, CustomAgentStore } from "./custom-agent-store";
 import { type CustomProviderChanges, createCustomProviderChanges } from "./custom-provider-changes";
 import { CustomProviderStore } from "./custom-provider-store";
 import { DashboardService } from "./dashboard-service";
+import { whileDatabaseCheckWindowShows } from "./database-check-window";
 import { MCP_OAUTH_REDIRECT_URL } from "./deep-link-router";
 import { desktopRulesAgentEventLevel, desktopShowsAgentEvent } from "./desktop-notifications";
 import { DetachedBrowserWindow } from "./detached-browser-window";
@@ -388,6 +389,8 @@ import {
   type MainWindowController,
   sendComputerUseHighlightPlacement,
   showMainWindow,
+  startWindowsShow,
+  windowsOpenInBackground,
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
 import {
@@ -506,6 +509,7 @@ import { SkillLearningPreferenceStore } from "./skill-learning-preference-store"
 import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SLACK_DEV_CALLBACK_PATH, startSlackDevCallbackServer } from "./slack-dev-callback-server";
 import { SpeechPreferenceStore } from "./speech-preference-store";
+import { takeSkippedDatabaseHostCheck } from "./start-attempts";
 import { StartupTiming } from "./startup-timing";
 import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
@@ -1386,10 +1390,24 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HOST_AGENT_LIMIT_PREFERENCE_FILE),
   );
   await runCauseEffect(hostAgentLimitPreference.load());
+  const showsStartWindows = startWindowsShow(developmentRemoteRole, developmentTestClientEnabled);
+  const usesDatabaseHostCheck = !takeSkippedDatabaseHostCheck(process.env, app.isPackaged);
   const store = new AgentStore(
     app.getPath("userData"),
     homedir(),
-    new OpenBotDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
+    new OpenBotDatabase(app.getPath("userData"), (databasePath) =>
+      showsStartWindows
+        ? whileDatabaseCheckWindowShows(
+            {
+              locale: language.locale,
+              translate: language.translate,
+              iconPath: appIconPath,
+              showWithoutFocus: windowsOpenInBackground(),
+            },
+            checkDatabaseIntegrityOffMainThread(databasePath, usesDatabaseHostCheck),
+          )
+        : checkDatabaseIntegrityOffMainThread(databasePath, usesDatabaseHostCheck),
+    ),
     () => agentDefaults.get(),
     localServerChild?.agentRoot,
     () => hostAgentLimitPreference.agentLimit(),
