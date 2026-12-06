@@ -1874,7 +1874,7 @@ jobs:
           [ "${#scripts[@]}" -gt 2 ]
           [ "${#scripts[@]}" -eq "${#parts[@]}" ]
           last=$((${#scripts[@]} - 1))
-          declare -A weight=([test:smtp-stall]=116 [test:d1-replica-reads-all]=70 [test:access-token-revoke]=70 [test:host-live]=56 [test:host-state-sessions]=42 [test:d1-write-cuts]=40 [test:account-live]=40 [test:sign-in-code-format]=37 [test:session-idle-expiry]=36 [test:host-state-object]=33 [test:uploaded-content]=31)
+          declare -A weight=([test:smtp-stall]=116 [test:d1-replica-reads-all]=70 [test:access-token-revoke]=70 [test:host-live]=56 [test:host-state-sessions]=42 [test:d1-write-cuts]=40 [test:account-live]=40 [test:host-list-copy]=85 [test:sign-in-code-format]=37 [test:session-idle-expiry]=36 [test:host-state-object]=33 [test:uploaded-content]=31)
           declare -A load=([2]=0 [3]=0 [4]=39)
           mine=()
           while read -r cost name; do
@@ -1961,6 +1961,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Run the Signal route cache E2E test
+        if: ${{ (!cancelled()) && (matrix.shard == 4 || matrix.shard == 0) }}
+        run: bun run test:signal-route-cache
+      - name: Upload the Signal route cache report
+        if: ${{ (!cancelled()) && (matrix.shard == 4 || matrix.shard == 0) }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: signal-route-cache-report
+          path: .openbot-build/signal-route-cache/report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Run the host truth source E2E test
         if: ${{ (!cancelled()) && (matrix.shard == 4 || matrix.shard == 0) }}
         run: bun run test:host-truth-source
@@ -1973,6 +1985,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Run the truth add-back cuts E2E test
+        if: ${{ (!cancelled()) && (matrix.shard == 4 || matrix.shard == 0) }}
+        run: bun run test:truth-add-back-cuts
+      - name: Upload the truth add-back cuts report
+        if: ${{ (!cancelled()) && (matrix.shard == 4 || matrix.shard == 0) }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: truth-add-back-cuts-report
+          path: .openbot-build/truth-add-back-cuts/report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Run the billing D1 dual write E2E test
         if: ${{ (!cancelled()) && (matrix.shard == 1 || matrix.shard == 0) }}
         run: bun run test:billing-d1-dual-write
@@ -1982,6 +2006,18 @@ jobs:
         with:
           name: billing-d1-dual-write-report
           path: .openbot-build/billing-d1-dual-write/report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Run the apps D1 dual write E2E test
+        if: ${{ (!cancelled()) && (matrix.shard == 1 || matrix.shard == 0) }}
+        run: bun run test:apps-d1-dual-write
+      - name: Upload the apps D1 dual write report
+        if: ${{ (!cancelled()) && (matrix.shard == 1 || matrix.shard == 0) }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: apps-d1-dual-write-report
+          path: .openbot-build/apps-d1-dual-write/report.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -2052,6 +2088,19 @@ jobs:
         with:
           name: billing-d1-split-report
           path: .openbot-build/billing-d1-split/report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Run the sign-in D1 E2E test
+        if: ${{ (!cancelled()) && (matrix.shard == 5 || matrix.shard == 0) }}
+        run: bun run test:signin-d1
+
+      - name: Upload the sign-in D1 report
+        if: ${{ (!cancelled()) && (matrix.shard == 5 || matrix.shard == 0) }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: signin-d1-report
+          path: .openbot-build/signin-d1/report.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -2324,6 +2373,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: ../../node_modules/.bin/wrangler d1 migrations apply BILLING_DB --remote --config wrangler.jsonc
+
+      - name: Apply production apps D1 migrations
+        if: steps.order.outputs.deploy == 'true'
+        working-directory: apps/auth-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: ../../node_modules/.bin/wrangler d1 migrations apply APPS_DB --remote --config wrangler.jsonc
+
+      - name: Apply production sign-in D1 migrations
+        if: steps.order.outputs.deploy == 'true'
+        working-directory: apps/auth-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: ../../node_modules/.bin/wrangler d1 migrations apply SIGNIN_DB --remote --config wrangler.jsonc
 
       - name: Deploy public site router
         if: steps.order.outputs.deploy == 'true'

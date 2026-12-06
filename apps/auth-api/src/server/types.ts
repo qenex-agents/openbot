@@ -20,6 +20,15 @@ export interface WorkerBindings {
   BILLING_D1_COMPARE_SAMPLE?: string;
   BILLING_D1_BACKFILL_ROWS?: string;
   BILLING_D1_REPLICA_READS?: string;
+  APPS_DB?: D1Database;
+  APPS_D1_MODE?: string;
+  APPS_D1_COMPARE_SAMPLE?: string;
+  APPS_D1_BACKFILL_ROWS?: string;
+  APPS_D1_REPLICA_READS?: string;
+  SIGNIN_DB?: D1Database;
+  SIGNIN_D1_MODE?: string;
+  SIGNIN_D1_MAIN_READS?: string;
+  SIGNIN_D1_COMPARE_SAMPLE?: string;
   CF_VERSION_METADATA?: WorkerVersionMetadata;
   AVATARS: R2Bucket;
   SKILLS: R2Bucket;
@@ -100,6 +109,7 @@ export interface WorkerBindings {
   ACCOUNT_LIVE_MODE?: string;
   ACCOUNT_LIVE_TICKETS?: string;
   ACCOUNT_LIVE_HOSTS?: string;
+  HOST_LIST_COPY_MODE?: string;
   SESSION_START_TICKET?: string;
   ACCOUNT_LIVE_SIGN_IN_STATE?: string;
   EXTENSION_SIGN_IN_LIST_MODE?: string;
@@ -112,6 +122,7 @@ export interface WorkerBindings {
   SESSION_TRUTH_READ_WAIT_MS?: string;
   ACTIVITY_TRUTH_MODE?: string;
   TICKET_TRUTH_MODE?: string;
+  MEMBERSHIP_TRUTH_MODE?: string;
   TICKET_TRUTH_SAMPLE?: string;
   TICKET_TRUTH_READ_WAIT_MS?: string;
   APNS_PROVIDER_TOKEN?: DurableObjectNamespace<ApnsProviderToken>;
@@ -119,6 +130,15 @@ export interface WorkerBindings {
   TRUTH_COUNTER_SINK?: string;
   TRUTH_LOCAL_CACHE?: string;
   TRUTH_LOCAL_CACHE_TTL_S?: string;
+  SIGNAL_ROUTE_CACHE?: string;
+  SIGNAL_ROUTE_CACHE_TTL_S?: string;
+  SERVER_WALLET_CACHE?: string;
+  TOKEN_OWNER_READS?: string;
+  CATALOG_CACHE?: string;
+  SITE_UPLOAD_BATCH_READS?: string;
+  HOSTED_SERVER_D1_CUTS?: string;
+  TRUTH_ADD_BACK_CUTS?: string;
+  SESSION_FEED_SHARED?: string;
   TRUTH_OBJECT_RESTORE?: string;
   SIGNAL_INGRESS_HOME_MODE?: string;
   SIGNAL_ENTRY_ZONE_ID?: string;

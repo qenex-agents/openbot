@@ -435,7 +435,7 @@ import { providerHistoryPersistence } from "./provider-history-persistence";
 import { recordAgentRestartActivity } from "./restart-activity";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
-import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
+import { type ImportedRoutineRun, type RoutineHoldWindow, routineHoldUntilStart } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
@@ -1620,6 +1620,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       planContinuation: this.#planContinuation,
       hooks: {
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
+        redactModelText: (text) => this.#mcp.redactModelText(text),
         turnFailed: (agentId, turnId) => this.#turn.markFailedTurn(agentId, turnId),
         continuesAfterProviderExit: (agentId, turnId, deliveryIds) =>
           this.#turn.continuesAfterProviderExit(agentId, turnId, deliveryIds),
@@ -2175,6 +2176,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages),
         listAgents: () => this.listAgents(),
         redactMcp: (text) => this.#mcp.redact(text),
+        modelTextMask: () => this.#mcp.modelTextMask(),
         ...(options.finishCheck === true
           ? { checkFinish: (agentId: string, input: FinishCheckInput) => this.#checkFinish(agentId, input) }
           : {}),
@@ -5902,8 +5904,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
       if (paused > 0)
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
-      this.#routines.skipMissed(new Date(), options.heldRoutines);
-      this.#channelRoutines.skipMissed(new Date(), options.heldRoutines);
+      const startedAt = new Date();
+      const heldRoutines = routineHoldUntilStart(options.heldRoutines, startedAt);
+      this.#routines.skipMissed(startedAt, heldRoutines);
+      this.#channelRoutines.skipMissed(startedAt, heldRoutines);
       this.#initialized = true;
       this.#memoryHold.start();
     });

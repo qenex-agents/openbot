@@ -13,6 +13,7 @@ import { AgentMarketplace, AgentMarketplaceError } from "./agent-marketplace";
 import { AgentTemplates } from "./agent-templates";
 import { type FcmRelaySender, sharedFcmSender } from "./android-notification-relay";
 import { apnsRelayParts, liveActivityLimitKey } from "./apns-relay-bindings";
+import { appsD1, appsD1Main, appsD1Reads, copyAppsCreatorProfile } from "./apps-d1";
 import {
   AuthOperationError,
   AuthService,
@@ -82,9 +83,11 @@ import {
 import { SessionCache } from "./session-cache";
 import { sessionStartTicketOn } from "./session-start-ticket";
 import { sessionTruth } from "./session-truth";
+import { signinStore } from "./signin-d1";
 import { SkillMarketplace, SkillMarketplaceError } from "./skill-marketplace";
 import { SlackAppError, SlackAppService } from "./slack-app";
 import { SOURCE_IP_RETRY_AFTER_SECONDS, sourceIpAllowances } from "./source-ip-rate-limit";
+import { tokenOwnerReadsOn } from "./token-owner-reads";
 import {
   type OwnerTransferEmailDelivery,
   requireWorkerBindings,
@@ -130,7 +133,8 @@ function buildAuthService(bindings: WorkerBindings): AuthService {
   const analytics = accountAnalytics(bindings);
   return new AuthService({
     repository: new D1AuthRepository(bindings.DB, {
-      sessionCache: new SessionCache(bindings.DB),
+      signin: signinStore(bindings),
+      sessionCache: new SessionCache(bindings.DB, bindings.SESSION_FEED_SHARED),
       sessionTruth: sessionTruth(bindings, schedule),
       remoteSessionEnds: remoteSessionEndPush(bindings, schedule),
     }),
@@ -198,15 +202,21 @@ export function requestAvatarBucket(): R2Bucket {
 
 export function requestSkillMarketplace(): SkillMarketplace {
   const bindings = requireWorkerBindings(env);
-  return new SkillMarketplace(bindings);
+  return new SkillMarketplace({ ...bindings, DB: appsD1(bindings) }, appsD1Reads(bindings));
 }
 
 export function requestAgentMarketplace(): AgentMarketplace {
-  return new AgentMarketplace(requireWorkerBindings(env));
+  const bindings = requireWorkerBindings(env);
+  return new AgentMarketplace({ ...bindings, DB: appsD1(bindings) }, appsD1Reads(bindings));
 }
 
 export function requestAgentTemplates(): AgentTemplates {
-  return new AgentTemplates(requireWorkerBindings(env));
+  const bindings = requireWorkerBindings(env);
+  return new AgentTemplates({ ...bindings, DB: appsD1(bindings) });
+}
+
+export function requestCopyCreatorProfile(userId: string) {
+  return copyAppsCreatorProfile(requireWorkerBindings(env), userId);
 }
 
 export function requestHostedSiteScope(request: Request, userId: string) {
@@ -214,17 +224,20 @@ export function requestHostedSiteScope(request: Request, userId: string) {
 }
 
 export function requestAdoptUnlinkedHostedSites(userId: string, serverId: string) {
-  return adoptUnlinkedHostedSites(requireWorkerBindings(env).DB, userId, serverId, Date.now());
+  const bindings = requireWorkerBindings(env);
+  return adoptUnlinkedHostedSites(appsD1(bindings), userId, serverId, Date.now(), appsD1Main(bindings));
 }
 
 export function requestHostedSiteService(): HostedSiteService {
   const bindings = requireWorkerBindings(env);
   return new HostedSiteService(
-    bindings.DB,
+    appsD1(bindings),
     bindings.SITES,
     Date.now,
     bindings.SITE_REPORT_HASH_SECRET,
     bindings.SITE_LOCAL_ORIGIN,
+    bindings.SITE_UPLOAD_BATCH_READS?.trim() === "on",
+    appsD1Main(bindings),
   );
 }
 
@@ -240,6 +253,7 @@ export function requestCreditMedia(): CreditMediaService {
     gateway: mediaGatewayFromBinding(bindings.MEDIA_GATEWAY),
     now: () => Date.now(),
     analytics: accountAnalytics(bindings),
+    replicaOwnerReads: tokenOwnerReadsOn(bindings),
   });
 }
 
@@ -607,7 +621,7 @@ export const enforceInvitePreviewRateLimit = Effect.fn("RemoteInvites.enforcePre
 export function requestContactMessageServices(): ContactMessageServices {
   const bindings = requireWorkerBindings(env);
   return {
-    repository: new D1AuthRepository(bindings.DB),
+    repository: new D1AuthRepository(bindings.DB, { signin: signinStore(bindings) }),
     now: () => Date.now(),
     allowSourceIp: sourceIpAllowances(bindings).contact,
     delivery: () => createContactMessageDelivery(bindings, accountAnalytics(bindings)),

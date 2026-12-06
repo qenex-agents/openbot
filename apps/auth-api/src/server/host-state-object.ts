@@ -40,6 +40,7 @@ import {
   type HostTruthEnded,
   type HostTruthEndInput,
   type HostTruthExpected,
+  type HostTruthMembershipAnswer,
   type HostTruthPending,
   type HostTruthSessionAnswer,
   type HostTruthSnapshot,
@@ -58,6 +59,7 @@ import {
 } from "./host-truth-outbox";
 import { OBJECT_RESTORE_RESTART, type ObjectRestorePoint, objectRestorePoint } from "./object-restore-point";
 import { primaryD1, replicaD1 } from "./observed-d1";
+import { truthAddBackCuts } from "./truth-add-back-cuts";
 import type { WorkerBindings } from "./types";
 
 export interface HostStateCredential {
@@ -472,7 +474,8 @@ export class HostState extends DurableObject<WorkerBindings> {
     const rows = this.#truth.pending(HOST_TRUTH_OUTBOX_ROWS);
     if (rows.length === 0) return 0;
     const startedAt = Date.now();
-    const flushed = await flushHostTruthOutbox(this.env.DB, rows, startedAt);
+    const lean = truthAddBackCuts(this.env).has("flush");
+    const flushed = await flushHostTruthOutbox(this.env.DB, rows, startedAt, lean);
     if (!flushed.copied) {
       if (!force) {
         this.#flushFailures = outboxRetriesSpent(this.#flushFailures) ? 1 : this.#flushFailures + 1;
@@ -620,6 +623,10 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   async #drainOnRead(): Promise<void> {
     if (this.truthSource() === "drain") await this.#resetAlarm();
+  }
+
+  readTruthMembership(userId: string): HostTruthMembershipAnswer {
+    return this.#truth.readMembership(userId);
   }
 
   readTruthStart(userId: string, authSessionHash: string, now: number): HostTruthStartAnswer {

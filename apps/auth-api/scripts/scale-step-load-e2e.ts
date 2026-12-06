@@ -1,34 +1,41 @@
-import { execFile } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { build } from "esbuild";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
+import { randomBytes } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import WebSocket from "ws";
-import type { D1CountRow, D1Name, ObjectCountRow, OutboundCountRow, ScaleCounts } from "./scale-step-worker";
+import {
+  control,
+  insert,
+  LOCAL_SECRET_VARS,
+  localVars,
+  neutralVars,
+  productionConfig,
+  ROOT,
+  ROUTE_HEADER,
+  type Stack,
+  secretToken,
+  settledCounts,
+  startStack,
+  tokenHash,
+} from "./scale-step-stack";
+import type {
+  D1CountRow,
+  D1Name,
+  ObjectCountRow,
+  OutboundCountRow,
+  ScaleCounts,
+  StatementCountRow,
+} from "./scale-step-worker";
 
-const execute = promisify(execFile);
-const ROOT = resolve(import.meta.dirname, "../../..");
-const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "scale-step-load");
 const WORK = join(OUT, "work");
 const REPORT = join(OUT, "report.json");
-const ENTRY = join(APP, "scripts", "scale-step-worker.ts");
-const FILE_ROUTE_SHIM = join(APP, "scripts", "file-route-shim.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
-const ROUTE_HEADER = "X-Scale-Step-Route";
 const OBJECTS_BUCKET = "objects";
 const DAY_MS = 86_400_000;
 const LIVE_HOLD_MS = 2_000;
 const IN_FLIGHT_LIMIT = 400;
 const HOSTS_PER_USER = 3;
-const SETTLE_POLL_MS = 250;
-const SETTLE_LIMIT_MS = 15_000;
 const SCALE = 10;
 const P99_LIMIT_MS = 1_000;
-const NEUTRAL_HOST = "scale-step.invalid";
-const HOST_VAR = /_(?:HOST|DOMAIN)$/u;
 const TAIL_EVENTS = 10_355;
 const PRODUCTION_PEAK = { requestsPerMinute: 13_200, mainPrimary: 14_350, mainAll: 23_200 };
 const PEAK_VARS: Record<string, string> = {
@@ -51,16 +58,8 @@ const PEAK_VARS: Record<string, string> = {
   TRUTH_LOCAL_CACHE: "off",
 };
 const HALF_PLATEAU = { primary: 11_500, all: 22_000 };
+const DEFAULT_REPLICA_PRIMARY_SHARE = 0.4;
 const DEFAULT_STEPS = [10, 20, 40];
-const LOCAL_SECRET_VARS = new Set([
-  "REMOTE_TICKET_PRIVATE_JWK",
-  "REMOTE_TICKET_PUBLIC_JWKS",
-  "SITE_REPORT_HASH_SECRET",
-  "EMAIL_SMTP_PASSWORD",
-  "SKILLS_ADMIN_TOKEN",
-  "REMOTE_AUTH_WEBHOOK_SECRET",
-  "STRIPE_SECRET_KEY",
-]);
 const DEFAULT_STEP_SECONDS = 15;
 const DEFAULT_USERS = 200;
 
@@ -93,6 +92,7 @@ interface Options {
   readonly steps: number[];
   readonly stepSeconds: number;
   readonly users: number;
+  readonly replicaPrimaryShare: number;
 }
 
 interface LoadUser {
@@ -150,6 +150,7 @@ function readOptions(argv: string[]): Options {
   let steps = DEFAULT_STEPS;
   let stepSeconds = DEFAULT_STEP_SECONDS;
   let users = DEFAULT_USERS;
+  let replicaPrimaryShare = DEFAULT_REPLICA_PRIMARY_SHARE;
   for (let index = 0; index < rest.length; index += 1) {
     const argument = rest[index] ?? "";
     if (argument === "--set" || argument.startsWith("--set=")) {
@@ -179,27 +180,15 @@ function readOptions(argv: string[]): Options {
       if (!Number.isInteger(users) || users < 10) throw new Error("--users needs an integer of 10 or more.");
       continue;
     }
+    if (argument.startsWith("--replica-primary-share=")) {
+      replicaPrimaryShare = Number(argument.slice("--replica-primary-share=".length));
+      if (!Number.isFinite(replicaPrimaryShare) || replicaPrimaryShare < 0 || replicaPrimaryShare > 1)
+        throw new Error("--replica-primary-share needs a number from 0 to 1.");
+      continue;
+    }
     throw new Error(`Unknown option ${argument}.`);
   }
-  return { command, overrides, steps, stepSeconds, users };
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function secretToken(): string {
-  return randomBytes(32).toString("base64url");
-}
-
-function quote(value: string | number): string {
-  return typeof value === "number" ? String(value) : `'${value.replaceAll("'", "''")}'`;
-}
-
-function insert(table: string, columns: string[], rows: (string | number)[][]): string {
-  return rows
-    .map((row) => `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${row.map(quote).join(", ")});`)
-    .join("\n");
+  return { command, overrides, steps, stepSeconds, users, replicaPrimaryShare };
 }
 
 function makeSeed(userCount: number): { seed: Seed; sql: string } {
@@ -278,184 +267,6 @@ function makeSeed(userCount: number): { seed: Seed; sql: string } {
     ),
   ].join("\n");
   return { seed: { prefix, users, hosts, memberships: rows.length }, sql };
-}
-
-interface WranglerConfig {
-  readonly vars: Record<string, string>;
-  readonly ratelimits: { name: string }[];
-}
-
-function isWranglerConfig(value: unknown): value is WranglerConfig {
-  if (typeof value !== "object" || value === null || !("vars" in value) || !("ratelimits" in value)) return false;
-  return typeof value.vars === "object" && value.vars !== null && Array.isArray(value.ratelimits);
-}
-
-async function productionConfig(): Promise<WranglerConfig> {
-  const parsed = JSON.parse(await readFile(join(APP, "wrangler.jsonc"), "utf8"));
-  if (!isWranglerConfig(parsed)) throw new Error("apps/auth-api/wrangler.jsonc has no production vars.");
-  return parsed;
-}
-
-function neutralVars(vars: Record<string, string>): { vars: Record<string, string>; neutralized: string[] } {
-  const neutralized: string[] = [];
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(vars)) {
-    const local = HOST_VAR.test(key)
-      ? NEUTRAL_HOST
-      : String(value).replace(/\b(https?|wss?):\/\/[^/"\s,;]+/gu, `$1://${NEUTRAL_HOST}`);
-    if (local !== String(value)) neutralized.push(key);
-    result[key] = local;
-  }
-  return { vars: result, neutralized };
-}
-
-async function ticketVars(): Promise<Record<string, string>> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "scale-step" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "scale-step" }] }),
-    REMOTE_TICKET_KEY_ID: "scale-step",
-  };
-}
-
-async function bundle(work: string): Promise<string> {
-  const outfile = join(work, "bundle", "worker.js");
-  await build({
-    entryPoints: [ENTRY],
-    bundle: true,
-    format: "esm",
-    platform: "neutral",
-    target: "es2024",
-    conditions: ["workerd", "worker"],
-    mainFields: ["module", "main"],
-    external: ["node:*", "cloudflare:*"],
-    alias: { "@tanstack/solid-router": FILE_ROUTE_SHIM },
-    define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-    loader: { ".webp": "dataurl", ".png": "dataurl", ".jpg": "dataurl", ".svg": "dataurl" },
-    plugins: [
-      {
-        name: "raw-text",
-        setup(builder) {
-          builder.onResolve({ filter: /\?raw$/ }, (args) => ({
-            path: resolve(args.resolveDir, args.path.replace(/\?raw$/u, "")),
-            namespace: "raw-text",
-          }));
-          builder.onLoad({ filter: /.*/, namespace: "raw-text" }, async (args) => ({
-            contents: await readFile(args.path, "utf8"),
-            loader: "text",
-          }));
-        },
-      },
-    ],
-    outfile,
-    logLevel: "silent",
-  });
-  return outfile;
-}
-
-interface Stack {
-  readonly origin: string;
-  readonly worker: Unstable_DevWorker;
-  readonly work: string;
-}
-
-async function startStack(label: string, vars: Record<string, string>, ratelimits: string[], seedSql: string) {
-  const work = join(WORK, label);
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  const main = await bundle(work);
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: `scale-step-${label}`,
-      main,
-      no_bundle: true,
-      rules: [{ type: "ESModule", globs: ["**/*.js"] }],
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      d1_databases: [
-        {
-          binding: "DB",
-          database_name: "openbot-auth",
-          database_id: "scale-step-main",
-          migrations_dir: join(APP, "migrations"),
-        },
-        {
-          binding: "BILLING_DB",
-          database_name: "openbot-billing",
-          database_id: "scale-step-billing",
-          migrations_dir: join(APP, "migrations-billing"),
-        },
-      ],
-      durable_objects: {
-        bindings: [
-          { name: "HOST_STATE", class_name: "ScaleHostState" },
-          { name: "ACCOUNT_LIVE", class_name: "ScaleAccountLive" },
-          { name: "APNS_PROVIDER_TOKEN", class_name: "ScaleApnsProviderToken" },
-          { name: "TRUTH_COUNTERS", class_name: "ScaleTruthCounterSink" },
-        ],
-      },
-      migrations: [
-        {
-          tag: "scale-step-v1",
-          new_sqlite_classes: ["ScaleHostState", "ScaleAccountLive", "ScaleApnsProviderToken", "ScaleTruthCounterSink"],
-        },
-      ],
-      r2_buckets: ["AVATARS", "SKILLS", "SITES"].map((binding) => ({
-        binding,
-        bucket_name: `scale-step-${binding.toLowerCase()}`,
-      })),
-      ratelimits: ratelimits.map((name, index) => ({
-        name,
-        namespace_id: String(9_700 + index),
-        simple: { limit: 1_000_000, period: 60 },
-      })),
-      vars,
-    }),
-  );
-  const environment = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_D1_WARNING: "true" };
-  const wrangler = (args: string[]) =>
-    execute(WRANGLER, args, { cwd: work, env: environment, maxBuffer: 64 * 1024 * 1024 });
-  for (const database of ["openbot-auth", "openbot-billing"]) {
-    await wrangler(["d1", "migrations", "apply", database, "--local", "--persist-to", state, "-c", config]);
-  }
-  const seedFile = join(work, "seed.sql");
-  await writeFile(seedFile, seedSql);
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seedFile]);
-  const worker = await unstable_dev(main, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
-  });
-  return { origin: `http://${worker.address}:${worker.port}`, worker, work } satisfies Stack;
-}
-
-async function control(stack: Stack, path: "counts" | "reset"): Promise<ScaleCounts> {
-  const response = await fetch(`${stack.origin}/__scale/${path}`, { method: path === "reset" ? "POST" : "GET" });
-  if (!response.ok) throw new Error(`The probe answered ${response.status} to ${path}.`);
-  return response.json();
-}
-
-function countsKey(counts: ScaleCounts): string {
-  return JSON.stringify([counts.requests, counts.d1, counts.objects, counts.outbound, counts.loggedErrors]);
-}
-
-async function settledCounts(stack: Stack): Promise<ScaleCounts> {
-  const deadline = Date.now() + SETTLE_LIMIT_MS;
-  let last = await control(stack, "counts");
-  while (Date.now() < deadline) {
-    await new Promise((resolveWait) => setTimeout(resolveWait, SETTLE_POLL_MS));
-    const next = await control(stack, "counts");
-    if (countsKey(next) === countsKey(last)) return next;
-    last = next;
-  }
-  return last;
 }
 
 function pickRoute(): RouteName {
@@ -681,7 +492,7 @@ async function runProfile(
   options: Options,
 ): Promise<ProfileRun> {
   const { seed, sql } = makeSeed(options.users);
-  const stack = await startStack(label, vars, ratelimits, sql);
+  const stack = await startStack(WORK, label, vars, ratelimits, sql);
   try {
     await issueAccessTokens(stack, seed);
     await warmSessionState(stack, seed);
@@ -717,6 +528,7 @@ function roleOf(row: D1CountRow): Role {
 function mergeCounts(steps: StepResult[]): ScaleCounts {
   const requests: Record<string, number> = {};
   const d1 = new Map<string, D1CountRow>();
+  const statements = new Map<string, StatementCountRow>();
   const objects = new Map<string, ObjectCountRow>();
   const outbound = new Map<string, OutboundCountRow>();
   const loggedErrors: Record<string, number> = {};
@@ -727,6 +539,10 @@ function mergeCounts(steps: StepResult[]): ScaleCounts {
     for (const row of step.counts.d1) {
       const key = `${row.route}|${row.db}|${row.session}|${row.access}|${row.origin}`;
       d1.set(key, { ...row, count: (d1.get(key)?.count ?? 0) + row.count });
+    }
+    for (const row of step.counts.statements) {
+      const key = `${row.route}|${row.db}|${row.session}|${row.access}|${row.origin}|${row.statement}`;
+      statements.set(key, { ...row, count: (statements.get(key)?.count ?? 0) + row.count });
     }
     for (const row of step.counts.objects) {
       const key = `${row.route}|${row.call}`;
@@ -740,6 +556,7 @@ function mergeCounts(steps: StepResult[]): ScaleCounts {
   return {
     requests,
     d1: [...d1.values()],
+    statements: [...statements.values()],
     objects: [...objects.values()],
     outbound: [...outbound.values()],
     loggedErrors,
@@ -866,19 +683,31 @@ function modeVars(vars: Record<string, string>) {
   return Object.fromEntries(Object.keys(PEAK_VARS).map((key) => [key, vars[key] ?? ""]));
 }
 
-function project(peak: ProfileRun, candidate: ProfileRun) {
+function project(peak: ProfileRun, candidate: ProfileRun, replicaPrimaryShare: number) {
   const peakCovered = coveredPerMinute(mergeCounts(peak.steps));
   const candidateCovered = coveredPerMinute(mergeCounts(candidate.steps));
   const all = (roles: PerRole) => roles.primary + roles.replica + roles.bookmark;
-  const remainder = {
-    mainPrimary: Math.max(0, PRODUCTION_PEAK.mainPrimary - peakCovered.d1.main.primary),
-    mainAll: Math.max(0, PRODUCTION_PEAK.mainAll - all(peakCovered.d1.main)),
+  const onPrimary = (roles: PerRole, share: number) => roles.primary + share * roles.replica;
+  const primaryAt = (share: number) => {
+    const remainder = Math.max(0, PRODUCTION_PEAK.mainPrimary - onPrimary(peakCovered.d1.main, share));
+    return {
+      remainder,
+      peakCovered: onPrimary(peakCovered.d1.main, share),
+      candidateCovered: onPrimary(candidateCovered.d1.main, share),
+      main: SCALE * (onPrimary(candidateCovered.d1.main, share) + remainder),
+      billing: SCALE * onPrimary(candidateCovered.d1.billing, share),
+    };
   };
+  const sessionLabel = primaryAt(0);
+  const withShare = primaryAt(replicaPrimaryShare);
+  const remainderAll = Math.max(0, PRODUCTION_PEAK.mainAll - all(peakCovered.d1.main));
   const projected = {
-    mainPrimary: SCALE * (candidateCovered.d1.main.primary + remainder.mainPrimary),
-    mainAll: SCALE * (all(candidateCovered.d1.main) + remainder.mainAll),
+    mainPrimary: withShare.main,
+    mainPrimarySessionLabel: sessionLabel.main,
+    mainAll: SCALE * (all(candidateCovered.d1.main) + remainderAll),
     mainBookmark: SCALE * candidateCovered.d1.main.bookmark,
-    billingPrimary: SCALE * candidateCovered.d1.billing.primary,
+    billingPrimary: withShare.billing,
+    billingPrimarySessionLabel: sessionLabel.billing,
     billingAll: SCALE * all(candidateCovered.d1.billing),
     objectCalls: SCALE * candidateCovered.objectCalls,
   };
@@ -888,31 +717,61 @@ function project(peak: ProfileRun, candidate: ProfileRun) {
     limit,
     passed: value < limit,
   });
+  const shareLabel = `replica share ${replicaPrimaryShare}`;
   return {
+    replicaPrimaryShare,
     coveredRequestsPerMinute: Math.round(WEIGHTS.reduce((sum, route) => sum + productionRatePerMinute(route), 0)),
     coveredShare: round(COVERED_EVENTS / TAIL_EVENTS, 3),
     peakCoveredPerMinute: {
-      mainPrimary: Math.round(peakCovered.d1.main.primary),
+      mainPrimary: Math.round(withShare.peakCovered),
+      mainPrimarySessionLabel: Math.round(sessionLabel.peakCovered),
       mainAll: Math.round(all(peakCovered.d1.main)),
-      billingPrimary: Math.round(peakCovered.d1.billing.primary),
+      billingPrimary: Math.round(onPrimary(peakCovered.d1.billing, replicaPrimaryShare)),
+      billingPrimarySessionLabel: Math.round(peakCovered.d1.billing.primary),
       billingAll: Math.round(all(peakCovered.d1.billing)),
     },
     candidateCoveredPerMinute: {
-      mainPrimary: Math.round(candidateCovered.d1.main.primary),
+      mainPrimary: Math.round(withShare.candidateCovered),
+      mainPrimarySessionLabel: Math.round(sessionLabel.candidateCovered),
       mainAll: Math.round(all(candidateCovered.d1.main)),
-      billingPrimary: Math.round(candidateCovered.d1.billing.primary),
+      billingPrimary: Math.round(onPrimary(candidateCovered.d1.billing, replicaPrimaryShare)),
+      billingPrimarySessionLabel: Math.round(candidateCovered.d1.billing.primary),
       billingAll: Math.round(all(candidateCovered.d1.billing)),
       objectCalls: Math.round(candidateCovered.objectCalls),
     },
-    remainderPerMinute: { mainPrimary: Math.round(remainder.mainPrimary), mainAll: Math.round(remainder.mainAll) },
+    remainderPerMinute: {
+      mainPrimary: Math.round(withShare.remainder),
+      mainPrimarySessionLabel: Math.round(sessionLabel.remainder),
+      mainAll: Math.round(remainderAll),
+    },
     projected10xPerMinute: Object.fromEntries(
       Object.entries(projected).map(([key, value]) => [key, Math.round(value)]),
     ),
     criteria: [
-      criterion("main D1 primary q/min at 10x < 50% of plateau", projected.mainPrimary, HALF_PLATEAU.primary),
+      criterion(
+        `main D1 primary q/min at 10x, ${shareLabel} < 50% of plateau`,
+        projected.mainPrimary,
+        HALF_PLATEAU.primary,
+      ),
       criterion("main D1 all roles q/min at 10x < 50% of plateau", projected.mainAll, HALF_PLATEAU.all),
-      criterion("billing D1 primary q/min at 10x < 50% of plateau", projected.billingPrimary, HALF_PLATEAU.primary),
+      criterion(
+        `billing D1 primary q/min at 10x, ${shareLabel} < 50% of plateau`,
+        projected.billingPrimary,
+        HALF_PLATEAU.primary,
+      ),
       criterion("billing D1 all roles q/min at 10x < 50% of plateau", projected.billingAll, HALF_PLATEAU.all),
+    ],
+    sessionLabelCriteria: [
+      criterion(
+        "main D1 primary q/min at 10x, session label only < 50% of plateau (info)",
+        projected.mainPrimarySessionLabel,
+        HALF_PLATEAU.primary,
+      ),
+      criterion(
+        "billing D1 primary q/min at 10x, session label only < 50% of plateau (info)",
+        projected.billingPrimarySessionLabel,
+        HALF_PLATEAU.primary,
+      ),
     ],
   };
 }
@@ -948,6 +807,7 @@ const LIMITS = [
   "Crons do not run. Their D1 queries are in the remainder, which comes from the production peak and the peak profile.",
   "D1 queries made inside Durable Objects go to the 'objects' bucket and are spread over the covered requests.",
   "The load clients send no D1 bookmark header, so all GET reads start with first-unconstrained.",
+  "Local D1 has no replica and marks each query as served by the primary. The primary criteria count each first-unconstrained read as replicaPrimaryShare of a primary query, from the 2026-12-02 production role data. sessionLabelCriteria count by the session label only and do not gate.",
   "The billing D1 has no production peak in the plan, so its remainder is 0.",
   "The probe Worker blocks all outbound fetch and counts it in blockedOutboundFetches. A route that calls Stripe sees a network error.",
   "Vars that hold URLs, SMTP hosts or domains point to scale-step.invalid, and secrets are random local values, so the local Worker sends nothing to production services.",
@@ -978,14 +838,7 @@ async function main(): Promise<void> {
   }
   const config = await productionConfig();
   const ratelimits = config.ratelimits.map((limit) => limit.name);
-  const local = {
-    ...(await ticketVars()),
-    SITE_REPORT_HASH_SECRET: `scale-step-${secretToken()}`,
-    EMAIL_SMTP_PASSWORD: `scale-step-${secretToken()}`,
-    SKILLS_ADMIN_TOKEN: `scale-step-${secretToken()}`,
-    REMOTE_AUTH_WEBHOOK_SECRET: `scale-step-${secretToken()}`,
-    STRIPE_SECRET_KEY: "sk_test_scale_step",
-  };
+  const local = await localVars();
   const production = neutralVars(config.vars);
   const peakVars = { ...production.vars, ...PEAK_VARS, ...local };
   const candidateVars = { ...production.vars, ...local, ...options.overrides };
@@ -994,7 +847,7 @@ async function main(): Promise<void> {
   const candidateRun = sameVars(peakVars, candidateVars)
     ? peakRun
     : await runProfile("candidate", candidateVars, ratelimits, options);
-  const projection = project(peakRun, candidateRun);
+  const projection = project(peakRun, candidateRun, options.replicaPrimaryShare);
   const localSignals = signals(candidateRun);
   const validityChecks = [
     ...validity(peakRun, "peak"),
@@ -1012,6 +865,7 @@ async function main(): Promise<void> {
       neutralizedUrlVars: production.neutralized,
     },
     ramp: { stepsRps: options.steps, stepSeconds: options.stepSeconds, users: options.users },
+    replicaPrimaryShare: options.replicaPrimaryShare,
     weights: WEIGHTS.map((route) => ({
       ...route,
       share: round(route.tailEvents / TAIL_EVENTS, 4),
@@ -1021,6 +875,7 @@ async function main(): Promise<void> {
     halfPlateau: HALF_PLATEAU,
     passed,
     criteria: projection.criteria,
+    sessionLabelCriteria: projection.sessionLabelCriteria,
     validityChecks,
     localSignals,
     projection,
@@ -1037,6 +892,11 @@ async function main(): Promise<void> {
   for (const criterion of [...projection.criteria, ...validityChecks, ...localSignals]) {
     console.log(
       `${criterion.passed ? "pass" : "FAIL"} ${criterion.name}: ${criterion.value} (limit ${criterion.limit})`,
+    );
+  }
+  for (const criterion of projection.sessionLabelCriteria) {
+    console.log(
+      `${criterion.passed ? "pass" : "fail"} ${criterion.name}: ${criterion.value} (limit ${criterion.limit})`,
     );
   }
   console.log(`Report: ${REPORT}`);
