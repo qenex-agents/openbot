@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
 import { link, mkdir, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { usageGroupForModel } from "@openbot/contracts/agent-providers";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Option, Schema } from "effect";
 import { ANTIGRAVITY_TOKEN_FILE } from "./antigravity-token-import";
 import { antigravityHasUsageCommand, antigravityReportsUsage, cliSpawnTarget } from "./cli";
+import { isCrossDeviceError } from "./file-errors";
 import {
   type AccountRateLimitGroupResult,
   type AccountRateLimitsReadResult,
@@ -27,6 +28,8 @@ const EARLIEST_RESET_MS = Date.UTC(2000, 0, 1);
 const UNTOUCHED_RESET_TOLERANCE_MS = 60_000;
 const SIGN_IN_PROMPTS = ["Authentication required", "Please sign in"];
 const CLI_STATE_FOLDER = "antigravity-cli";
+const TEMP_HOME_PREFIX = "openbot-agy-usage-";
+const TOKEN_DRIVE_HOME_PREFIX = ".openbot-agy-usage-";
 const LINK_ONLY_SSH_CONNECTION = "127.0.0.1 0 127.0.0.1 0";
 const USAGE_COMMAND_ARGS = ["usage", "--json"];
 const PROMPT_USAGE_ARGS = ["-p", "/usage", "--output-format", "json", "--print-timeout", "20s"];
@@ -100,7 +103,8 @@ export const readAntigravityUsage = Effect.fn("AntigravityUsage.read")(function*
   if (Option.isNone(token) || !token.value.isFile()) return NO_USAGE;
   const key = `${tokenFile}:${token.value.ino}:${token.value.mtimeMs}`;
   const kept = keptReadings.get(key);
-  if (kept && Date.now() - kept.at < KEPT_READING_MS) return antigravityRateLimits(kept.groups, options.model);
+  if (kept && Date.now() - kept.at < KEPT_READING_MS && !windowResetSince(kept.groups, kept.at))
+    return antigravityRateLimits(kept.groups, options.model);
   const requestedAt = Date.now();
   const output = yield* runUsageCommand(options.executable, options.version, tokenFile, options.providerVariables);
   if (answerRanPrompt(output)) {
@@ -114,6 +118,16 @@ export const readAntigravityUsage = Effect.fn("AntigravityUsage.read")(function*
   keptReadings.set(key, { at: requestedAt, groups });
   return antigravityRateLimits(groups, options.model);
 });
+
+function windowResetSince(groups: readonly QuotaGroup[], sinceMs: number): boolean {
+  const now = Date.now() / 1_000;
+  const since = sinceMs / 1_000;
+  return groups.some((group) =>
+    [group.primary, group.secondary].some(
+      (window) => window?.resetsAt != null && window.resetsAt > since && window.resetsAt <= now,
+    ),
+  );
+}
 
 class AntigravityUsageFailed extends Schema.TaggedError<AntigravityUsageFailed>()("AntigravityUsageFailed", {
   cause: Schema.Defect(),
@@ -135,19 +149,28 @@ const runUsageCommand = Effect.fn("AntigravityUsage.run")(function* (
 function privateHome(tokenFile: string): Effect.Effect<string, AntigravityUsageFailed> {
   return Effect.tryPromise({
     try: async () => {
-      const home = await mkdtemp(join(tmpdir(), "openbot-agy-usage-"));
       try {
-        const state = join(home, ".gemini", CLI_STATE_FOLDER);
-        await mkdir(state, { recursive: true, mode: 0o700 });
-        await linkTokenFile(tokenFile, join(state, ANTIGRAVITY_TOKEN_FILE));
-        return home;
+        return await linkedHome(join(tmpdir(), TEMP_HOME_PREFIX), tokenFile);
       } catch (error) {
-        await rm(home, { recursive: true, force: true });
-        throw error;
+        if (process.platform !== "win32" || !isCrossDeviceError(error)) throw error;
+        return await linkedHome(join(dirname(tokenFile), TOKEN_DRIVE_HOME_PREFIX), tokenFile);
       }
     },
     catch: (cause) => new AntigravityUsageFailed({ cause }),
   });
+}
+
+async function linkedHome(prefix: string, tokenFile: string): Promise<string> {
+  const home = await mkdtemp(prefix);
+  try {
+    const state = join(home, ".gemini", CLI_STATE_FOLDER);
+    await mkdir(state, { recursive: true, mode: 0o700 });
+    await linkTokenFile(tokenFile, join(state, ANTIGRAVITY_TOKEN_FILE));
+    return home;
+  } catch (error) {
+    await rm(home, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 async function linkTokenFile(tokenFile: string, target: string): Promise<void> {

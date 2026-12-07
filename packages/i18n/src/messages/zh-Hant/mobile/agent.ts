@@ -369,7 +369,7 @@ export const messages = {
   "mobile.agent.backupModels.valueCount": { one: "{mode} · {count}", other: "{mode} · {count}" },
   "mobile.agent.backupModels.intro": "如果 {model} 在 {name} 開始輸出之前就用完了額度，{name} 會詢問你要用哪個模型。",
   "mobile.agent.backupModels.introAutomatic":
-    "如果 {model} 用完了額度，{name} 會按順序切換到第一個可用模型。如果 {model} 在 {name} 開始輸出之前出現供應商錯誤，{name} 也會切換。",
+    "如果 {model} 用完了額度或達到支出上限，{name} 會按順序切換到第一個可用模型。如果 {model} 在 {name} 開始輸出之前出現供應商錯誤，{name} 也會切換。",
   "mobile.agent.backupModels.ask": "切換前詢問",
   "mobile.agent.backupModels.order": "順序",
   "mobile.agent.backupModels.empty": "未設定順序。{name} 會列出每個可用模型供你選擇。",
@@ -420,6 +420,15 @@ export const messages = {
   "mobile.agent.advanced.chat": "對話",
   "mobile.agent.notifications.failed": "無法更改通知設定",
   "mobile.agent.notifications.failedBody": "主機無法儲存該更改。",
+  "mobile.agent.voice.title": "語音對話",
+  "mobile.agent.voice.default": "預設",
+  "mobile.agent.voice.footer":
+    "與 {name} 進行語音對話的每個人都會聽到此聲音。選擇「預設」時，每個人聽到自己在設定中選擇的 GPT Live Voice。",
+  "mobile.agent.voice.footerReadOnly":
+    "與 {name} 進行語音對話的每個人都會聽到此聲音。選擇「預設」時，每個人聽到自己在設定中選擇的 GPT Live Voice。只有可以管理 {name} 的人才能更改。",
+  "mobile.agent.voice.loadFailed": "無法載入聲音。",
+  "mobile.agent.voice.saveFailed": "無法更改聲音。請重試。",
+  "mobile.agent.voice.unsupported": "此主機不支援智慧體聲音。請在主機上更新 OpenBot。",
   "mobile.agent.notificationLevel.title": "通知我",
   "mobile.agent.notificationLevel.server": "跟隨伺服器",
   "mobile.agent.notificationLevel.serverValue": "跟隨伺服器（{level}）",
@@ -564,7 +573,6 @@ export const messages = {
   "mobile.agent.list.waiting.state.takeover": "等待你在瀏覽器中操作",
   "mobile.agent.attention.unsupported": "此伺服器無法列出需要你處理的事項。請將伺服器更新到最新版本。",
   "mobile.agent.attention.label": "需要你：{total}",
-  "mobile.agent.attention.loading": "正在檢查需要你處理的事項",
   "mobile.agent.attention.loadFailed": "無法載入需要你處理的事項。",
   "mobile.agent.attention.offline": "已儲存的副本。連線伺服器後才能操作。",
   "mobile.agent.attention.state.reply": "討論串中有新回覆",
@@ -624,6 +632,8 @@ export const messages = {
   "mobile.agent.home.chatListWidth": "聊天清單寬度",
   "mobile.agent.home.waiting": "等待連線",
   "mobile.agent.home.waitingBody": "該伺服器連線成功後就會載入助手清單。",
+  "mobile.agent.home.waitingOwnerBody":
+    "請確認 {name} 所在的電腦已開機，且電腦上的 OpenBot 已開啟。如果該伺服器執行在 OpenBot 桌面應用中，還請確認「伺服器設定 → 成員」中的「發布該伺服器」已開啟。",
   "mobile.agent.home.noAgents": "該伺服器上沒有助手",
   "mobile.agent.home.noAgentsBody": "新增一個助手，即可在手機上開始工作。",
   "mobile.agent.home.chatOptions": "對話選項",

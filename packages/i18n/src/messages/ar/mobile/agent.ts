@@ -416,7 +416,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "عندما يبلغ {model} حد استخدامه قبل أن يبدأ {name} الكتابة، يسألك {name} عن النموذج الذي يستخدمه.",
   "mobile.agent.backupModels.introAutomatic":
-    "عندما يبلغ {model} حد الاستخدام، ينتقل {name} إلى أول نموذج متاح في الترتيب. وينتقل {name} أيضًا عندما يفشل {model} بخطأ من المزوّد قبل أن يبدأ {name} بالكتابة.",
+    "عندما يبلغ {model} حد الاستخدام أو حد الإنفاق، ينتقل {name} إلى أول نموذج متاح في الترتيب. وينتقل {name} أيضًا عندما يفشل {model} بخطأ من المزوّد قبل أن يبدأ {name} بالكتابة.",
   "mobile.agent.backupModels.ask": "السؤال قبل التبديل",
   "mobile.agent.backupModels.order": "الترتيب",
   "mobile.agent.backupModels.empty": "لم يُحدَّد ترتيب. يعرض {name} كل نموذج متاح.",
@@ -469,6 +469,15 @@ export const messages = {
   "mobile.agent.advanced.chat": "الدردشة",
   "mobile.agent.notifications.failed": "تعذّر تغيير الإشعارات",
   "mobile.agent.notifications.failedBody": "تعذّر على المضيف حفظ هذا التغيير.",
+  "mobile.agent.voice.title": "المحادثة الصوتية",
+  "mobile.agent.voice.default": "افتراضي",
+  "mobile.agent.voice.footer":
+    "كل من يجري محادثة صوتية مع {name} يسمع هذا الصوت. مع «افتراضي» يسمع كل شخص صوت GPT Live Voice الذي اختاره في إعداداته.",
+  "mobile.agent.voice.footerReadOnly":
+    "كل من يجري محادثة صوتية مع {name} يسمع هذا الصوت. مع «افتراضي» يسمع كل شخص صوت GPT Live Voice الذي اختاره في إعداداته. يمكن فقط لمن يستطيع إدارة {name} تغييره.",
+  "mobile.agent.voice.loadFailed": "تعذر تحميل الصوت.",
+  "mobile.agent.voice.saveFailed": "تعذر تغيير الصوت. حاول مرة أخرى.",
+  "mobile.agent.voice.unsupported": "هذا المضيف لا يدعم أصوات الوكلاء. حدّث OpenBot على المضيف.",
   "mobile.agent.notificationLevel.title": "أعلمني بشأن",
   "mobile.agent.notificationLevel.server": "إعداد الخادم",
   "mobile.agent.notificationLevel.serverValue": "إعداد الخادم ({level})",
@@ -657,7 +666,6 @@ export const messages = {
   "mobile.agent.list.waiting.state.takeover": "في انتظارك في المتصفح",
   "mobile.agent.attention.unsupported": "لا يستطيع هذا الخادم عرض ما يحتاج إليك. حدّث الخادم إلى أحدث إصدار.",
   "mobile.agent.attention.label": "يحتاج إليك: {total}",
-  "mobile.agent.attention.loading": "جارٍ التحقق مما يحتاج إليك",
   "mobile.agent.attention.loadFailed": "تعذّر تحميل ما يحتاج إليك.",
   "mobile.agent.attention.offline": "نسخة محفوظة. اتصل بالخادم لتتخذ إجراءً.",
   "mobile.agent.attention.state.reply": "رد جديد في سلسلة",
@@ -717,6 +725,8 @@ export const messages = {
   "mobile.agent.home.chatListWidth": "عرض قائمة الدردشات",
   "mobile.agent.home.waiting": "في انتظار الاتصال",
   "mobile.agent.home.waitingBody": "ستُحمّل قائمة الوكلاء بعد اتصال هذا الخادم.",
+  "mobile.agent.home.waitingOwnerBody":
+    "تأكد من أن حاسوب {name} يعمل وأن OpenBot مفتوح عليه. إذا كان هذا الخادم يعمل في تطبيق OpenBot لسطح المكتب، فتحقق أيضًا من تفعيل «نشر هذا الخادم» في إعدادات الخادم → الأعضاء.",
   "mobile.agent.home.noAgents": "لا وكلاء على هذا الخادم",
   "mobile.agent.home.noAgentsBody": "أضف وكيلًا لبدء العمل من هاتفك.",
   "mobile.agent.home.chatOptions": "خيارات الدردشة",

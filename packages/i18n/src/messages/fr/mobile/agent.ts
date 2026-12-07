@@ -394,7 +394,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Quand {model} atteint sa limite d’utilisation avant que {name} commence à écrire, {name} vous demande quel modèle utiliser.",
   "mobile.agent.backupModels.introAutomatic":
-    "Quand {model} atteint sa limite d’utilisation, {name} passe au premier modèle disponible dans l’ordre. {name} change aussi de modèle quand {model} échoue sur une erreur du fournisseur avant que {name} commence à écrire.",
+    "Quand {model} atteint sa limite d’utilisation ou de dépenses, {name} passe au premier modèle disponible dans l’ordre. {name} change aussi de modèle quand {model} échoue sur une erreur du fournisseur avant que {name} commence à écrire.",
   "mobile.agent.backupModels.ask": "Demander avant de changer",
   "mobile.agent.backupModels.order": "Ordre",
   "mobile.agent.backupModels.empty": "Aucun ordre défini. {name} propose chaque modèle disponible.",
@@ -449,6 +449,16 @@ export const messages = {
   "mobile.agent.advanced.chat": "Discussion",
   "mobile.agent.notifications.failed": "Impossible de modifier les notifications",
   "mobile.agent.notifications.failedBody": "L’hôte n’a pas pu enregistrer cette modification.",
+  "mobile.agent.voice.title": "Conversation vocale",
+  "mobile.agent.voice.default": "Par défaut",
+  "mobile.agent.voice.footer":
+    "Toute personne en conversation vocale avec {name} entend cette voix. Avec Par défaut, chaque personne entend la GPT Live Voice choisie dans ses propres réglages.",
+  "mobile.agent.voice.footerReadOnly":
+    "Toute personne en conversation vocale avec {name} entend cette voix. Avec Par défaut, chaque personne entend la GPT Live Voice choisie dans ses propres réglages. Seule une personne qui peut gérer {name} peut la modifier.",
+  "mobile.agent.voice.loadFailed": "Impossible de charger la voix.",
+  "mobile.agent.voice.saveFailed": "Impossible de modifier la voix. Réessayez.",
+  "mobile.agent.voice.unsupported":
+    "Cet hôte ne prend pas en charge les voix des agents. Mettez à jour OpenBot sur l’hôte.",
   "mobile.agent.notificationLevel.title": "Me notifier pour",
   "mobile.agent.notificationLevel.server": "Réglage du serveur",
   "mobile.agent.notificationLevel.serverValue": "Réglage du serveur ({level})",
@@ -605,7 +615,6 @@ export const messages = {
   "mobile.agent.attention.unsupported":
     "Ce serveur ne peut pas lister ce qui a besoin de vous. Mettez le serveur à jour vers la dernière version.",
   "mobile.agent.attention.label": "Besoin de vous : {total}",
-  "mobile.agent.attention.loading": "Vérification de ce qui a besoin de vous",
   "mobile.agent.attention.loadFailed": "Impossible de charger ce qui a besoin de vous.",
   "mobile.agent.attention.offline": "Copie enregistrée. Connectez-vous au serveur pour agir.",
   "mobile.agent.attention.state.reply": "Nouvelle réponse dans un fil",
@@ -671,6 +680,8 @@ export const messages = {
   "mobile.agent.home.chatListWidth": "Largeur de la liste des discussions",
   "mobile.agent.home.waiting": "En attente de connexion",
   "mobile.agent.home.waitingBody": "La liste des agents se chargera une fois ce serveur connecté.",
+  "mobile.agent.home.waitingOwnerBody":
+    "Vérifiez que l'ordinateur de {name} est allumé et qu'OpenBot y est ouvert. Si ce serveur tourne dans l'app de bureau OpenBot, vérifiez aussi que Publier ce serveur est activé dans Réglages du serveur → Membres.",
   "mobile.agent.home.noAgents": "Aucun agent sur ce serveur",
   "mobile.agent.home.noAgentsBody": "Ajoutez un agent pour travailler depuis votre téléphone.",
   "mobile.agent.home.chatOptions": "Options de la discussion",

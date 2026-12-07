@@ -212,7 +212,12 @@ import {
   cacheExpiryCompactionControl,
   createCacheExpiryCompactionPreferenceStore,
 } from "./cache-expiry-compaction-preference-store";
-import { type CentralAuthManager, isHostNotOnAccount } from "./central-auth-manager";
+import {
+  authApiRateLimit,
+  type CentralAuthManager,
+  isFinalClientError,
+  isHostNotOnAccount,
+} from "./central-auth-manager";
 import { type ChannelFolders, createChannelFolders } from "./channel-folders";
 import { ChatVisualPreviewer } from "./chat-visual-preview";
 import {
@@ -308,7 +313,7 @@ import {
 } from "./host-events-service";
 import { HostLiveConnection, sendLiveActivityWithFallback } from "./host-live-connection";
 import { HostReleaseService, readInstallationMode } from "./host-release-service";
-import { HostService } from "./host-service";
+import { HostService, isHostRemovedRefusal } from "./host-service";
 import { HostSignalHomeService, SIGNAL_HOME_PREFERENCE_FILE } from "./host-signal-home";
 import { HostTurnLimitsPreferenceStore } from "./host-turn-limits-preference-store";
 import { HostUpdateCoordinator } from "./host-update-coordinator";
@@ -3017,11 +3022,13 @@ export async function createApplicationServices({
   const trackSystemCliVersions = (status: AgentStatus): void => {
     trackSystemCliVersionsOnly(status);
     hermesInstaller.setProvider(status.providers?.find((provider) => provider.id === "hermes"));
+    Effect.runFork(providerRuntimes.repairDamagedCopies());
   };
   trackSystemCliVersions(service.getStatus());
   service.on("event", (event) => {
     if (event.type === "status") trackSystemCliVersions(event.status);
     else if (event.type === "agents-changed" && runsAsServer) trackSystemCliVersionsOnly(service.getStatus());
+    else if (event.type === "turn-started") Effect.runFork(providerRuntimes.repairDamagedCopies());
   });
   providerRuntimes.on("status", forwardProviderRuntimeStatus);
   if (diskRestoring()) {
@@ -3088,19 +3095,25 @@ export async function createApplicationServices({
     account: centralAuth,
     ingress: signalIngress,
     hostId: () => teamStore.getIdentity()?.serverId ?? null,
-    ensureHost: () => {
-      const hostId = teamStore.getIdentity()?.serverId;
-      if (hostId && centralAuth.hostSiteCredential(hostId)) return Effect.void;
-      return host
-        .register()
-        .pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() =>
-              logger.warn("This host could not be registered for webhooks.", toLogValue(failure.cause)),
-            ),
-          ),
-        );
+    ensureHost: (replaceCredential) => {
+      const hasCredential = () => {
+        const hostId = teamStore.getIdentity()?.serverId;
+        return hostId !== undefined && centralAuth.hostSiteCredential(hostId) !== null;
+      };
+      if (!replaceCredential && hasCredential()) return Effect.succeed("unchanged" as const);
+      return host.register().pipe(
+        Effect.map(() => (hasCredential() ? ("registered" as const) : ("unchanged" as const))),
+        Effect.catch((failure) =>
+          isHostRemovedRefusal(failure.cause)
+            ? Effect.succeed("removed" as const)
+            : Effect.sync(() => {
+                logger.warn("This host could not be registered for webhooks.", toLogValue(failure.cause));
+                return "unchanged" as const;
+              }),
+        ),
+      );
     },
+    connectAgain: () => host.refreshRegistration(),
   });
   const webhookPrincipal = (): string | null => {
     if (localServerChild) {
@@ -4448,7 +4461,15 @@ export async function createApplicationServices({
               const state = centralAuth.getState();
               return state.status === "signed_in" ? state.user.id : null;
             },
+            accountPending: () => {
+              const state = centralAuth.getState();
+              return (
+                state.status === "loading" || (state.status === "error" && state.issue.code === "auth_api_unavailable")
+              );
+            },
             register: (input) => centralAuth.registerRemoteHost(input).pipe(Effect.asVoid, toRemoteWorkflowError),
+            registerRetryAfterMs: (cause) =>
+              isFinalClientError(cause) ? null : (authApiRateLimit(cause)?.retryAfterSeconds ?? 0) * 1_000,
             credential: (hostId) => centralAuth.hostSiteCredential(hostId)?.machineToken ?? null,
             listMembers: (hostId) => centralAuth.listRemoteMembers(hostId).pipe(toRemoteWorkflowError),
             remove: (hostId) =>

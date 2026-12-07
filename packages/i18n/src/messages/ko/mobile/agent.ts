@@ -379,7 +379,7 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "{name}이(가) 글을 쓰기 시작하기 전에 {model}의 사용 한도에 도달하면, 어떤 모델을 사용할지 {name}이(가) 물어봐요.",
   "mobile.agent.backupModels.introAutomatic":
-    "{model}의 사용 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {name}이(가) 글을 쓰기 시작하기 전에 {model}이(가) 제공자 오류로 실패해도 전환해요.",
+    "{model}의 사용 한도나 지출 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {name}이(가) 글을 쓰기 시작하기 전에 {model}이(가) 제공자 오류로 실패해도 전환해요.",
   "mobile.agent.backupModels.ask": "전환 전에 묻기",
   "mobile.agent.backupModels.order": "순서",
   "mobile.agent.backupModels.empty": "설정된 순서가 없어요. {name}이(가) 사용 가능한 모든 모델을 제안해요.",
@@ -434,6 +434,15 @@ export const messages = {
   "mobile.agent.advanced.chat": "채팅",
   "mobile.agent.notifications.failed": "알림을 변경할 수 없어요",
   "mobile.agent.notifications.failedBody": "호스트가 이 변경 사항을 저장하지 못했어요.",
+  "mobile.agent.voice.title": "음성 대화",
+  "mobile.agent.voice.default": "기본값",
+  "mobile.agent.voice.footer":
+    "{name}와(과) 음성 대화를 하는 모든 사람이 이 음성을 듣습니다. 기본값이면 각자 자기 설정에서 고른 GPT Live Voice를 듣습니다.",
+  "mobile.agent.voice.footerReadOnly":
+    "{name}와(과) 음성 대화를 하는 모든 사람이 이 음성을 듣습니다. 기본값이면 각자 자기 설정에서 고른 GPT Live Voice를 듣습니다. {name}을(를) 관리할 수 있는 사람만 바꿀 수 있습니다.",
+  "mobile.agent.voice.loadFailed": "음성을 불러오지 못했습니다.",
+  "mobile.agent.voice.saveFailed": "음성을 바꾸지 못했습니다. 다시 시도하세요.",
+  "mobile.agent.voice.unsupported": "이 호스트는 에이전트 음성을 지원하지 않습니다. 호스트의 OpenBot을 업데이트하세요.",
   "mobile.agent.notificationLevel.title": "알림 받을 항목",
   "mobile.agent.notificationLevel.server": "서버 설정",
   "mobile.agent.notificationLevel.serverValue": "서버 설정({level})",
@@ -582,7 +591,6 @@ export const messages = {
   "mobile.agent.attention.unsupported":
     "이 서버는 확인이 필요한 항목을 표시할 수 없습니다. 서버를 최신 버전으로 업데이트하세요.",
   "mobile.agent.attention.label": "확인 필요: {total}",
-  "mobile.agent.attention.loading": "확인이 필요한 항목을 확인하는 중",
   "mobile.agent.attention.loadFailed": "확인이 필요한 항목을 불러올 수 없습니다.",
   "mobile.agent.attention.offline": "저장된 사본입니다. 작업하려면 서버에 연결하세요.",
   "mobile.agent.attention.state.reply": "스레드에 새 답장",
@@ -642,6 +650,8 @@ export const messages = {
   "mobile.agent.home.chatListWidth": "채팅 목록 너비",
   "mobile.agent.home.waiting": "연결 대기 중",
   "mobile.agent.home.waitingBody": "이 서버에 연결되면 에이전트 목록을 불러와요.",
+  "mobile.agent.home.waitingOwnerBody":
+    "{name}의 컴퓨터가 켜져 있고 OpenBot이 열려 있는지 확인해 주세요. 이 서버가 OpenBot 데스크톱 앱에서 실행된다면 서버 설정 → 멤버에서 이 서버 게시가 켜져 있는지도 확인해 주세요.",
   "mobile.agent.home.noAgents": "이 서버에 에이전트가 없어요",
   "mobile.agent.home.noAgentsBody": "에이전트를 추가해서 휴대폰으로 작업을 시작해 보세요.",
   "mobile.agent.home.chatOptions": "채팅 옵션",
