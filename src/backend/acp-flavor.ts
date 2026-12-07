@@ -662,9 +662,9 @@ function vibeRetryNotice(method: string, params: DynamicRecord): AcpRetryNotice 
 }
 
 function ompSessionNotFound(error: RequestError, sessionId: string): boolean | null {
-  return error.code === -32603
-    ? isRecord(error.data) && error.data.details === `Unsupported ACP session: ${sessionId}`
-    : null;
+  if (error.code !== -32603) return null;
+  const details = isRecord(error.data) ? error.data.details : undefined;
+  return details === `Unsupported ACP session: ${sessionId}` || details === `ACP session not found: ${sessionId}`;
 }
 
 function geminiCliSessionNotFound(error: RequestError, sessionId: string): true | null {
@@ -742,7 +742,19 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   failureCause: customFailureCause,
 };
 
-const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = { ...CUSTOM_ACP_FLAVOR, toolCallRunsHiddenMcpTools: true };
+function antigravityUsageWithCachedInput({ usage }: PromptResponse): DynamicRecord | null {
+  if (!usage) return null;
+  return {
+    ...usage,
+    inputTokens: usage.inputTokens + (usage.cachedReadTokens ?? 0) + (usage.cachedWriteTokens ?? 0),
+  };
+}
+
+const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  toolCallRunsHiddenMcpTools: true,
+  promptUsage: antigravityUsageWithCachedInput,
+};
 
 const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   omp: OMP_ACP_FLAVOR,

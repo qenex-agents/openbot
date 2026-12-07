@@ -550,7 +550,11 @@ import { PROVIDERS_V5_CAPABILITY, PROVIDERS_V5_ROUTES } from "@openbot/contracts
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { QueueEditRejectedError, TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
-import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
+import {
+  QUEUE_WELCOME_CAPABILITY,
+  supportsQueueWelcome,
+  withQueueEventWelcome,
+} from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
   REMOTE_CHAT_CONTENT_CAPABILITY,
   REMOTE_CHAT_CONTENT_EVENT,
@@ -613,6 +617,7 @@ import {
   TEAM_CAPABILITIES_HEADER,
   TEAM_PROTOCOL_VERSION_HEADER,
 } from "@openbot/contracts/team-protocol/v1";
+import { TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
 import { decodeTeamProtocolV8CurrentHttpResponse } from "@openbot/contracts/team-protocol/v8-adapter";
 import {
   decodeTeamProtocolV8BaseCurrentEvent,
@@ -621,6 +626,7 @@ import {
 import { TEAM_LONG_CAPABILITY_LISTS_CAPABILITY, TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import { encodeTeamProtocolV9WebRtcHttpRequest } from "@openbot/contracts/team-protocol/v9-webrtc-adapter";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
+import { decodeTeamProtocolV10WebRtcHttpResponse } from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
 import { VAULT_IMPORT_CAPABILITY, VAULT_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/vault-import-v1";
 import { VAULT_MEMBER_SAVE_CAPABILITY } from "@openbot/contracts/team-protocol/vault-member-save-v1";
 import { VAULT_CAPABILITY, VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
@@ -2983,7 +2989,31 @@ const voiceTranscription: TeamApiVoiceTranscription = {
   },
 };
 
-const clientBrowser = new ClientBrowserHub({ commandMs: 1_500, presenceMs: 60_000, reconnectMs: 3_000 });
+class ObservedClientBrowserHub extends ClientBrowserHub {
+  readonly #lostWaiters = new Set<() => void>();
+
+  override connectionLost(sessionId: string): void {
+    super.connectionLost(sessionId);
+    for (const lost of this.#lostWaiters) lost();
+    this.#lostWaiters.clear();
+  }
+
+  nextConnectionLost(): Promise<boolean> {
+    return new Promise((resolveLost) => {
+      const deadline = setTimeout(() => {
+        this.#lostWaiters.delete(seen);
+        resolveLost(false);
+      }, 5_000);
+      const seen = () => {
+        clearTimeout(deadline);
+        resolveLost(true);
+      };
+      this.#lostWaiters.add(seen);
+    });
+  }
+}
+
+const clientBrowser = new ObservedClientBrowserHub({ commandMs: 1_500, presenceMs: 60_000, reconnectMs: 3_000 });
 
 const liveVoiceListeners = new Set<(event: VoiceLiveEvent, memberId: string | null) => void>();
 let liveVoiceStarts = 0;
@@ -10067,8 +10097,16 @@ try {
     const older = await read(undefined, TEAM_PROTOCOL_V9);
     queueSnapshotWelcomeAgentId = null;
     const done = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
-    const decoded =
-      welcome.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, welcome.body) : null;
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const hostCapabilities = decodeTeamProtocolSupportExpanded(compatibility.body).capabilities;
+    const queueWelcome = supportsQueueWelcome(TEAM_PROTOCOL_V10, hostCapabilities);
+    const decoded = teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse(
+      "GET",
+      path,
+      welcome.status,
+      welcome.body,
+      queueWelcome,
+    );
     check(
       "a client with queue-welcome-v1 reads that a new agent's welcome turn runs, and its decoder keeps it",
       welcome.status === 200 &&
@@ -10091,18 +10129,49 @@ try {
     const event = { type: "queue-changed", snapshot: { ...queueSnapshot("agent-ada"), welcome: true } } as const;
     const eventWith = encodeTeamProtocolV8BaseCurrentEvent(event, { queueWelcome: true });
     const eventWithout = encodeTeamProtocolV8BaseCurrentEvent(event);
-    const decodedEvent = eventWith ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(eventWith)) : null;
+    const wireEvent = eventWith ? JSON.parse(eventWith) : null;
+    const decodedEvent = decodeTeamProtocolV8BaseCurrentEvent(wireEvent);
+    const welcomeEvent =
+      decodedEvent.kind === "known" && queueWelcome ? withQueueEventWelcome(decodedEvent.event, wireEvent) : null;
     const decodedWithout = eventWithout ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(eventWithout)) : null;
     check(
       "a queue-changed event keeps the welcome flag only for a client with queue-welcome-v1",
-      decodedEvent?.kind === "known" &&
-        decodedEvent.event.type === "queue-changed" &&
-        decodedEvent.event.snapshot.welcome === true &&
+      welcomeEvent?.type === "queue-changed" &&
+        welcomeEvent.snapshot.welcome === true &&
         decodedWithout?.kind === "known" &&
         decodedWithout.event.type === "queue-changed" &&
         decodedWithout.event.snapshot.welcome === undefined,
       [eventWith, eventWithout],
     );
+    assert(isDynamicRecord(welcome.body));
+    for (const protocol of [TEAM_PROTOCOL_V8, TEAM_PROTOCOL_V9, TEAM_PROTOCOL_V10]) {
+      const advertised =
+        protocol === TEAM_PROTOCOL_V10
+          ? hostCapabilities.filter((name) => name !== QUEUE_WELCOME_CAPABILITY)
+          : hostCapabilities;
+      const enabled = supportsQueueWelcome(protocol, advertised);
+      assert.equal(enabled, false);
+      for (const flag of [true, false]) {
+        const snapshot = { ...welcome.body, welcome: flag };
+        const http = teamHttpCodec(protocol).decodeResponse("GET", path, 200, snapshot, enabled);
+        const rtc = decodeTeamProtocolV10WebRtcHttpResponse("GET", path, 200, snapshot, enabled);
+        const received = decodeTeamProtocolV8BaseCurrentEvent({ type: "queue-changed", snapshot });
+        check(
+          `protocol ${protocol} ignores welcome=${flag} on a queue response and event without the capability`,
+          isQueueSnapshot(http) &&
+            http.welcome === undefined &&
+            isDeepStrictEqual(rtc, http) &&
+            received.kind === "known" &&
+            received.event.type === "queue-changed" &&
+            isDeepStrictEqual(received.event.snapshot, http),
+          [http, rtc, received],
+        );
+      }
+    }
+    const invalid = { ...welcome.body, welcome: false };
+    assert.throws(() => teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse("GET", path, 200, invalid, queueWelcome));
+    assert.throws(() => decodeTeamProtocolV10WebRtcHttpResponse("GET", path, 200, invalid, queueWelcome));
+    assert.throws(() => withQueueEventWelcome(event, { type: "queue-changed", snapshot: invalid }));
   }
 
   {
@@ -20204,8 +20273,9 @@ try {
         socket.addEventListener("close", () => resolveClosed(), { once: true });
         socket.close();
       });
+    const bobLost = clientBrowser.nextConnectionLost();
     await Promise.all([socketClosed(bobSocket.socket), socketClosed(bobOld.socket)]);
-    await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const hostSawBobDrop = await bobLost;
     const keptOverDrop = clientBrowser.tabs(bobId) !== null;
     const waitingOverDrop = runTool([bobId], "snapshot", { tabId: chromeTabId });
     const bobBack = await openChromeSocket(bobToken, [CLIENT_BROWSER_CAPABILITY]);
@@ -20218,7 +20288,8 @@ try {
     const resultOverDrop = await waitingOverDrop;
     check(
       "a short drop of the member's event connection keeps the shared tabs, and a command waits for the connection to come back",
-      keptOverDrop &&
+      hostSawBobDrop &&
+        keptOverDrop &&
         bobBack.ready &&
         redelivered &&
         isDeepStrictEqual(
@@ -20228,7 +20299,7 @@ try {
         answeredOverDrop.status === 200 &&
         resultOverDrop.success &&
         text(resultOverDrop) === "after the drop",
-      [keptOverDrop, bobBack.events, summary(answeredOverDrop), resultOverDrop],
+      [hostSawBobDrop, keptOverDrop, bobBack.events, summary(answeredOverDrop), resultOverDrop],
     );
     const adaChrome = field(
       (
@@ -20245,8 +20316,9 @@ try {
       ...v10,
       json: { sharing: true, tabs: [tab] },
     });
+    const adaLost = clientBrowser.nextConnectionLost();
     await socketClosed(adaChromeSocket.socket);
-    await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const hostSawAdaDrop = await adaLost;
     const adaKeptOverDrop = clientBrowser.tabs(adaId) !== null;
     const adaLogout = await call("POST", TEAM_API_ROUTES.auth.logout, { token: adaChrome, json: {} });
     const adaSharedAfterLogout = clientBrowser.tabs(adaId) !== null;
@@ -20254,10 +20326,11 @@ try {
       "a sign-out while the event connection is away ends the shared tabs at once",
       adaChromeSocket.ready &&
         adaShared.status === 200 &&
+        hostSawAdaDrop &&
         adaKeptOverDrop &&
         adaLogout.status === 204 &&
         !adaSharedAfterLogout,
-      [summary(adaShared), adaKeptOverDrop, summary(adaLogout), adaSharedAfterLogout],
+      [summary(adaShared), hostSawAdaDrop, adaKeptOverDrop, summary(adaLogout), adaSharedAfterLogout],
     );
     bobBack.socket.close();
     adaSocket.socket.close();
