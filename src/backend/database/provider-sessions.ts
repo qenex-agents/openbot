@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type AgentProviderId, isAgentProvider } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
+import { brainSessionIsolationEnabled } from "../agent/session-isolation";
 import type { DatabaseCore } from "./database-core";
 import { databaseRow, databaseRows, optionalStringColumn, requiredStringColumn } from "./database-rows";
 
@@ -125,6 +126,19 @@ export class ProviderSessions {
     resumeCursor?: string | null;
   }): ProviderSession {
     if (!isAgentProvider(input.provider)) throw new Error("Unknown provider for a provider session.");
+    if (brainSessionIsolationEnabled()) {
+      const boundElsewhere = this.#core.connection
+        .prepare(
+          `SELECT thread_id FROM projection_provider_sessions
+           WHERE external_session_id = ? AND thread_id <> ? LIMIT 1`,
+        )
+        .get(input.externalSessionId, input.threadId);
+      if (boundElsewhere) {
+        throw new Error(
+          "That provider session is already bound to another thread; refusing to share one session between agents.",
+        );
+      }
+    }
     const now = new Date().toISOString();
     const session: ProviderSession = {
       id: randomUUID(),

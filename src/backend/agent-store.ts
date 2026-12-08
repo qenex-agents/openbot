@@ -78,10 +78,18 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
+import {
+  agentOpencodeDataHome,
+  auditProviderSessionDirectories,
+  brainSessionIsolationEnabled,
+  reportSessionDirectoryViolations,
+  type SessionDirectoryViolation,
+} from "./agent/session-isolation";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
 import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./openbot-database";
+import { openCodeDatabasePath } from "./opencode-usage";
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
@@ -337,6 +345,7 @@ export class AgentStore {
           this.#database.deactivateProviderSessions(threadId);
         }
       }
+      if (brainSessionIsolationEnabled()) this.#reportSessionIsolation();
       this.#resetClaudeFastModeOnce();
       yield* this.#reconcileLegacyDirectoriesEffect();
       yield* this.#recoverPendingDuplicationsEffect();
@@ -1592,6 +1601,48 @@ export class AgentStore {
     this.#state = { ...this.#state, agents: [...this.#state.agents, ...restored] };
     this.#persist("agents.replaced");
     logger.warn("Agents were restored to the roster from the event log.", restored.length);
+  }
+
+  #reportSessionIsolation(): void {
+    try {
+      const owners = this.#database.connection
+        .prepare(
+          `SELECT session.external_session_id AS externalSessionId, thread.agent_id AS agentId
+           FROM projection_provider_sessions session
+           JOIN projection_threads thread ON thread.thread_id = session.thread_id`,
+        )
+        .all()
+        .flatMap((row) => {
+          const externalSessionId = Reflect.get(row, "externalSessionId");
+          const agentId = Reflect.get(row, "agentId");
+          return typeof externalSessionId === "string" && typeof agentId === "string"
+            ? [{ externalSessionId, agentId }]
+            : [];
+        });
+      const agents = this.list().map((agent) => ({ id: agent.id, workspacePath: agent.workspacePath }));
+      const databasePaths = new Set<string>();
+      const shared = openCodeDatabasePath(process.env);
+      if (shared) databasePaths.add(shared);
+      for (const agent of agents) {
+        const isolated = openCodeDatabasePath({
+          ...process.env,
+          XDG_DATA_HOME: agentOpencodeDataHome(this.#database.userDataPath, agent.id),
+        });
+        if (isolated) databasePaths.add(isolated);
+      }
+      const seen = new Set<string>();
+      const violations: SessionDirectoryViolation[] = [];
+      for (const databasePath of databasePaths) {
+        for (const violation of auditProviderSessionDirectories({ databasePath, owners, agents })) {
+          if (seen.has(violation.sessionId)) continue;
+          seen.add(violation.sessionId);
+          violations.push(violation);
+        }
+      }
+      reportSessionDirectoryViolations(violations);
+    } catch (cause) {
+      logger.warn("Brain session isolation audit could not run; continuing without it.", { error: cause });
+    }
   }
 
   #resetClaudeFastModeOnce(): void {

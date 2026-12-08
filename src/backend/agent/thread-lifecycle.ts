@@ -65,6 +65,7 @@ import { type CodexPromptSettings, codexPromptSettings } from "./codex-prompt-se
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { agentNamesById } from "./delivery-content";
+import { brainSessionIsolationEnabled } from "./session-isolation";
 import {
   developerInstructionParts,
   memoryContext,
@@ -530,12 +531,16 @@ export class ThreadLifecycle {
         const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
         if (Result.isFailure(resumed)) {
           if (!isMissingProviderSessionError(resumed.failure.cause, client.provider)) return yield* resumed.failure;
-          const carried = yield* this.#resumeCarriedSession(
-            currentAgent,
-            client,
-            publicThreadId,
-            session.externalSessionId,
-          );
+          const historyCount = this.#store.database.listProviderSessions(publicThreadId).length;
+          const carried =
+            brainSessionIsolationEnabled() && historyCount <= 1
+              ? null
+              : yield* this.#resumeCarriedSession(
+                  currentAgent,
+                  client,
+                  publicThreadId,
+                  session.externalSessionId,
+                );
           if (carried) return carried;
           yield* threadStep(() => this.retireProviderSession(currentAgent, session.externalSessionId));
           const replacement = yield* this.startProviderThread(currentAgent, client, publicThreadId, "missing-session");
@@ -836,6 +841,7 @@ export class ThreadLifecycle {
       yield* this.#startParams(owner, client, publicThreadId);
     const mcpSet = this.#mcpSetFingerprint(mcpServers, toolRuntimes);
     const sessions = this.#store.database.listProviderSessions(publicThreadId);
+    const firstTurn = brainSessionIsolationEnabled() && sessions.length === 0;
     const previousSession = sessions.at(-1);
     const startReason =
       reason ??
@@ -845,7 +851,9 @@ export class ThreadLifecycle {
           : "provider-switch"
         : "new-session");
     const replaced =
-      startReason === "missing-session" ? undefined : sessions.findLast((one) => one.provider === client.provider);
+      startReason === "missing-session" || firstTurn
+        ? undefined
+        : sessions.findLast((one) => one.provider === client.provider);
     const projectId = replaced ? yield* this.#sessionProjectId(client, replaced.externalSessionId) : null;
     const response = yield* client
       .request(
